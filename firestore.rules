@@ -1,0 +1,23 @@
+rules_version = '2';
+
+// Read-only public access to the experiment-run data so the /test page can listen in real time.
+// Every top-level collection is readable ({collection}/{run} and {collection}/{run}/prompts/{prompt}),
+// because the page lets you pick which collection to show. Do not store anything private in this project:
+// the whole database is public to read. To restrict, replace {collection} with explicit names, e.g.
+//   match /persona_runs/{run} { ... }  match /persona_runs_v2/{run} { ... }
+// Writes stay closed to clients: the Kaggle/Colab notebooks write with the Admin SDK, which bypasses rules.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{collection}/{run} {
+      allow read: if true;
+      allow write: if false;
+      match /prompts/{prompt} {
+        allow read: if true;
+        allow write: if false;
+      }
+    }
+    match /{document=**} {
+      allow write: if false;
+    }
+  }
+}

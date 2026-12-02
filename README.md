@@ -127,3 +127,13 @@ Without this secret the dashboard still works. It uses the cached plan, and GitH
 python3 scripts/build_data.py
 python3 -m http.server 8000   # open http://localhost:8000/
 ```
+
+## Test monitor (`/test`)
+
+`https://uni-rcs-team-10.github.io/tracker/test/` shows the prompt runs stored in Firebase: progress, accuracy, errors per prompt variant and every prompt's probabilities. Runs can live in several top-level Firestore collections (e.g. `persona_runs`), each shaped `{collection}/{run}/prompts/{prompt}`. The **Firebase collection** picker at the top of the page chooses which one is shown (the choice is remembered in the browser).
+
+The page is static. CI runs `scripts/fetch_firebase.py` with the repo secret `FIREBASE_SERVICE_ACCOUNT` (the service-account JSON) and publishes a snapshot of every top-level collection as `data/firebase_runs.json` (gitignored; set `FIREBASE_COLLECTIONS=a,b` to limit it). The key is never shipped to the browser. Without the secret the page shows "No data".
+
+**Real-time mode.** The page can also listen to Firestore directly (Firebase web SDK, `onSnapshot`) so it updates the moment a notebook writes. It needs (1) the project's *web* config pasted into `test/firebase-config.js` (Firebase Console, Project settings, Your apps, Add app (Web); these values are public) and (2) `firestore.rules` deployed (Firebase Console, Firestore, Rules, or `firebase deploy --only firestore:rules`). The rules allow anyone to read `{collection}/{run}` and its `prompts` in every top-level collection (read-only; writes stay closed, and the notebooks write via the Admin SDK, which ignores rules). The browser can't list collections, so the picker offers the collections in the snapshot plus any listed in `window.FIREBASE_COLLECTIONS` in `test/firebase-config.js` (add a new one there to watch it live before the next snapshot). Until both are done, or if the connection fails, the page falls back to the snapshot automatically.
+
+Local preview: `pip install firebase-admin`, then `FIREBASE_SERVICE_ACCOUNT_FILE=/path/to/key.json python3 scripts/fetch_firebase.py` and serve the folder over HTTP.

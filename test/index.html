@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Test Monitor — RCS Tracker</title>
+<meta name="description" content="Live monitoring of persona prompt runs stored in Firebase: progress, accuracy and per-variant results.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../css/styles.css">
+<link rel="stylesheet" href="test.css">
+<script src="../js/theme-init.js"></script>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="wrap">
+    <div class="brand">
+      <div class="logo" aria-hidden="true">RCS</div>
+      <div class="brand-text">
+        <h1>Test Monitor</h1>
+        <span class="sub">Prompt runs from Firebase, one collection at a time</span>
+      </div>
+    </div>
+    <div class="top-actions">
+      <time class="synced" id="synced">Loading…</time>
+      <button class="icon-btn" id="refreshBtn" aria-label="Refresh data" title="Refresh data">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 4v5h-5"/></svg>
+      </button>
+      <a class="icon-btn" href="../" aria-label="Back to the main dashboard" title="Main dashboard">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg>
+      </a>
+      <button class="icon-btn theme-btn" id="themeBtn" aria-label="Toggle dark mode" title="Toggle theme">
+        <svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
+        <svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+      </button>
+    </div>
+  </div>
+</header>
+
+<nav class="secnav" aria-label="Sections">
+  <div class="wrap">
+    <a href="#overview">Overview</a>
+    <a href="#live">Live prompts</a>
+    <a href="#runs">Runs</a>
+    <a href="#findings">What the data says</a>
+    <a href="#prompts">Prompts</a>
+  </div>
+</nav>
+
+<main class="wrap">
+  <div id="bannerSlot"></div>
+
+  <div class="card docbar">
+    <label for="collSel">Firebase collection</label>
+    <select id="collSel" aria-describedby="collMeta"></select>
+    <span class="doc-meta" id="collMeta"></span>
+  </div>
+
+  <section id="overview" aria-labelledby="h-overview">
+    <div class="sec-head"><h2 id="h-overview">Overview</h2><span class="hint" id="overviewHint"></span></div>
+    <div class="kpis" id="kpis"></div>
+  </section>
+
+  <section id="live" aria-labelledby="h-live">
+    <div class="sec-head">
+      <h2 id="h-live">Live prompts</h2>
+      <div class="toolbar">
+        <span class="hint" id="liveHint"></span>
+        <button class="btn" id="livePrev" type="button" aria-label="Step back one prompt">‹ Earlier</button>
+        <button class="btn" id="liveNext" type="button" aria-label="Step forward one prompt">Later ›</button>
+        <button class="btn" id="liveFollow" type="button" hidden>Follow live</button>
+      </div>
+    </div>
+    <div class="live-grid" id="liveGrid"></div>
+  </section>
+
+  <section id="runs" aria-labelledby="h-runs">
+    <div class="sec-head"><h2 id="h-runs">Runs</h2><span class="hint" id="runsHint"></span></div>
+    <div id="runCards" class="run-cards"></div>
+  </section>
+
+  <section id="findings" aria-labelledby="h-findings">
+    <div class="sec-head"><h2 id="h-findings">What the data says</h2><span class="hint" id="findingsHint"></span></div>
+    <div id="insights"></div>
+    <div class="grid2" id="analysis"></div>
+    <div id="factors" class="factor-grid"></div>
+  </section>
+
+  <section id="prompts" aria-labelledby="h-prompts">
+    <div class="sec-head">
+      <h2 id="h-prompts">Prompts</h2>
+      <div class="toolbar">
+        <input type="search" id="pSearch" placeholder="Search prompt, person, question…" aria-label="Search prompts">
+        <select id="pStatus" aria-label="Filter by status">
+          <option value="">All statuses</option>
+          <option value="done">Done</option>
+          <option value="running">Running</option>
+          <option value="pending">Pending</option>
+          <option value="failed">Failed</option>
+        </select>
+        <select id="pRun" aria-label="Filter by run" hidden></select>
+      </div>
+    </div>
+    <div class="card tbl-wrap"><table class="ptbl" id="pTable"></table></div>
+    <p class="hint-line" id="pCount"></p>
+  </section>
+</main>
+
+<footer class="wrap foot">
+  <span id="footText"></span>
+</footer>
+
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js" defer></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js" defer></script>
+<script src="firebase-config.js" defer></script>
+<script src="test.js" defer></script>
+</body>
+</html>

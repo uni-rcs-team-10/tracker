@@ -9,7 +9,7 @@ A static dashboard ("RCS Tracker") for a 9-person Universität Trier research te
 Hard constraints (keep them):
 - Static files only: `index.html` (markup), `css/styles.css`, `js/*.js`, `data/*.json`. No build step, no frameworks, no backend.
 - JS files are **plain classic scripts, not ES modules**, loaded in order at the end of `index.html`: `config.js` → `utils.js` → `render.js` → `drawer.js` → `app.js` (startup code is at the bottom of `app.js`). They share the global scope, so a function in one file can be called from another. Keep that load order, and avoid new top-level names that could clash. `js/theme-init.js` is loaded in `<head>` to apply the saved theme before first paint.
-- The only allowed external resource is Google Fonts (Inter, JetBrains Mono). No chart libraries: progress rings use CSS `conic-gradient`, and bars and heatmap cells are plain styled elements.
+- The only allowed external resources are Google Fonts (Inter, JetBrains Mono) and, for the `/test` page only, the Firebase web SDK from gstatic.com (real-time Firestore). No chart libraries: progress rings use CSS `conic-gradient`, and bars and heatmap cells are plain styled elements.
 - No console errors. `localStorage` and clipboard access are always wrapped in try/catch.
 
 ## Running / testing

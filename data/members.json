@@ -9,7 +9,7 @@
 
     { "id": "shiv",      "name": "Shiv Prasad Gaire",                  "run_user": "shivprasadgaire",   "github": null, "avatar_url": null, "objective": "O1B",
       "onboarding": { "github_invite": "accepted", "kaggle_linked": true,  "drive_access": true } },
-    { "id": "dahang",    "name": "Dahang Jiang",                       "run_user": "jiang001",          "github": null, "avatar_url": null, "objective": "O1C",
+    { "id": "dahang",    "name": "Dahang Jiang",                       "run_user": "MausPanzer258",     "github": null, "avatar_url": null, "objective": "O1C",
       "onboarding": { "github_invite": "accepted", "kaggle_linked": true,  "drive_access": true } },
     { "id": "xintian",   "name": "Xintian Liu",                        "run_user": "xintianliu214-art", "github": null, "avatar_url": null, "objective": "O1C",
       "onboarding": { "github_invite": "accepted", "kaggle_linked": true,  "drive_access": true } },

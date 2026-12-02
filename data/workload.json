@@ -1,6 +1,6 @@
 {
  "source": "uni-rcs-team-10/rcs-group10-lm-psychometrics/dataset",
- "generated_at": "2026-12-02T07:09:34Z",
+ "generated_at": "2026-12-02T16:31:23Z",
  "total_prompts": 750000,
  "models": [
   {
@@ -467,7 +467,7 @@
    ]
   },
   {
-   "user": "jiang001",
+   "user": "MausPanzer258",
    "prompts": 82500,
    "personas": [
     "P001",

@@ -9,8 +9,3 @@ window.FIREBASE_WEB_CONFIG = {
   appId: '1:649693347919:web:908b0a568d71d726fe2a3a'
 };
 
-/* Collections offered in the page's collection picker. The browser cannot list Firestore collections, so the
-   picker uses the ones found in the build-time snapshot (data/firebase_runs.json) plus any listed here.
-   Add a new collection here to watch it live before the next snapshot (every 15 min) picks it up.
-   Each collection must have the same shape as persona_runs: {collection}/{run}/prompts/{prompt}. */
-window.FIREBASE_COLLECTIONS = ['persona_runs'];

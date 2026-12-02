@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
 """Snapshot the Firestore experiment-run data into data/firebase_runs.json for the /test page.
 
-Source (Firestore, project of the service account): every top-level collection, each shaped like
-  {collection}/{run_id}                 run summary: status, model_id, done_count, total_prompts, ...
-  {collection}/{run_id}/prompts/{id}    one doc per prompt: status, variant, result (answer + p1..p5)
-(e.g. persona_runs). The /test page has a picker to show one collection at a time. Optional:
-  FIREBASE_COLLECTIONS            comma-separated names to include (default: all top-level collections)
+Source (Firestore, project of the service account):
+  persona_runs/{experiment}                          github_repo, results_branch, updated_at
+  persona_runs/{experiment}/users/{user}             one run per user: status, selected_prompts,
+                                                     done_in_selection, committed_rows, last_commit_*, ...
+  persona_runs/{experiment}/users/{user}/prompts/{id}  one doc per prompt: predicted_option, human_answer,
+                                                     p1..p5, model_id, depth, symbol_set_id, instruction_id, ...
+Output: {"experiments": [{"name": experiment, "runs": [run, ...]}]}, with runs and prompts already in the
+shape the /test page uses (the same mapping as fsRun/fsPrompt in test/test.js). The page's picker shows
+one experiment at a time. Only the latest PROMPTS_PER_USER prompts per user are kept.
 
 Auth: a Firebase service account. The key must NEVER be committed or shipped to the browser,
 because the site is public. It is only read here, at build time:
@@ -25,6 +29,7 @@ from datetime import datetime, timezone
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "data", "firebase_runs.json")
 PROMPT_TEXT_MAX = 6000
+PROMPTS_PER_USER = 150   # same cap as the live page
 
 
 def warn(msg):
@@ -57,33 +62,63 @@ def credentials_info():
     return json.loads(raw)
 
 
+def first(*vals):
+    return next((v for v in vals if v is not None), None)
+
+
 def prompt_row(doc):
     d = doc.to_dict() or {}
     res = d.get("result") or {}
+    v = d.get("variant") or {}
     msgs = d.get("messages") or []
     user = next((m.get("content", "") for m in msgs if m.get("role") == "user"), "")
     system = next((m.get("content", "") for m in msgs if m.get("role") == "system"), "")
+    result = {
+        "predicted_answer": first(res.get("predicted_answer"), d.get("predicted_option")),
+        "true_answer": first(res.get("true_answer"), d.get("human_answer")),
+        "expected_score": first(res.get("expected_score"), d.get("expected_option")),
+    }
+    for i in range(1, 6):
+        result[f"p{i}"] = first(res.get(f"p{i}"), d.get(f"p{i}"))
     return clean({
         "prompt_id": d.get("prompt_id") or doc.id,
-        "person_id": d.get("person_id"),
+        "person_id": first(d.get("person_id"), d.get("persona_id")),
         "question_id": d.get("question_id"),
-        "condition": d.get("condition"),
+        "condition": first(d.get("condition"), d.get("depth")),
         "variant_id": d.get("variant_id"),
-        "variant": d.get("variant") or {},
+        "variant": {
+            "model": v.get("model") or d.get("model_slot"),
+            "wording": v.get("wording"), "order": v.get("order"), "perspective": v.get("perspective"),
+            "symbols": v.get("symbols") or d.get("symbol_set_id"),
+            "instruction": v.get("instruction") or d.get("instruction_id"),
+        },
+        "model_id": d.get("model_id"),
         "status": d.get("status") or "pending",
         "attempts": d.get("attempts") or 0,
         "started_at": d.get("started_at"),
-        "finished_at": d.get("finished_at"),
+        "finished_at": first(d.get("finished_at"), d.get("written_at")),
+        "written_at": d.get("written_at"),
         "committed_at": d.get("committed_at"),
         "duration_s": d.get("duration_s"),
         "commit_sha": d.get("commit_sha"),
         "error": d.get("error"),
-        "result": {k: res.get(k) for k in (
-            "predicted_answer", "true_answer", "expected_score", "absolute_error",
-            "p1", "p2", "p3", "p4", "p5") if k in res},
+        "n_prompt_tokens": d.get("n_prompt_tokens"),
+        "readout": d.get("readout"),
+        "result": result,
         "system_text": system[:PROMPT_TEXT_MAX],
         "prompt_text": user[:PROMPT_TEXT_MAX],
     })
+
+
+def run_row(udoc, exp):
+    d = clean(udoc.to_dict() or {})
+    d["run_id"] = udoc.id  # the user id; the doc's own run_id is the experiment
+    d["total_prompts"] = first(d.get("selected_prompts"), d.get("total_prompts"))
+    d["done_count"] = first(d.get("done_in_selection"), d.get("done_count"))
+    d["committed_count"] = first(d.get("committed_rows"), d.get("committed_count"))
+    d["github_repo"] = d.get("github_repo") or exp.get("github_repo")
+    d["results_branch"] = d.get("results_branch") or exp.get("results_branch")
+    return d
 
 
 def main():
@@ -104,34 +139,35 @@ def main():
     try:
         firebase_admin.initialize_app(credentials.Certificate(info))
         db = firestore.client()
-        only = [c.strip() for c in os.environ.get("FIREBASE_COLLECTIONS", "").split(",") if c.strip()]
-        names = only or sorted(c.id for c in db.collections())
-        collections = []
-        for name in names:
+        from google.cloud.firestore import Query
+        experiments = []
+        for edoc in db.collection("persona_runs").stream():
+            exp = clean(edoc.to_dict() or {})
             runs = []
-            for rdoc in db.collection(name).stream():
-                run = clean(rdoc.to_dict() or {})
-                run["run_id"] = run.get("run_id") or rdoc.id
-                run["prompts"] = sorted(
-                    (prompt_row(p) for p in rdoc.reference.collection("prompts").stream()),
-                    key=lambda p: p["prompt_id"])
+            for udoc in edoc.reference.collection("users").stream():
+                run = run_row(udoc, exp)
+                q = (udoc.reference.collection("prompts")
+                     .order_by("written_at", direction=Query.DESCENDING).limit(PROMPTS_PER_USER))
+                run["prompts"] = sorted((prompt_row(p) for p in q.stream()),
+                                        key=lambda p: (p.get("finished_at") or "", p["prompt_id"]))
                 runs.append(run)
             runs.sort(key=lambda r: r.get("updated_at") or "", reverse=True)
-            collections.append({"name": name, "runs": runs})
+            experiments.append({"name": edoc.id, "updated_at": exp.get("updated_at"), "runs": runs})
+        experiments.sort(key=lambda e: e.get("updated_at") or "", reverse=True)
     except Exception as e:  # network, permission, quota...
         warn(f"Firestore read failed ({type(e).__name__}: {str(e)[:200]}); keeping existing data")
         return 0
     out = {
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
         "project": info.get("project_id"),
-        "collections": collections,
+        "experiments": experiments,
     }
     with open(OUT, "w", encoding="utf-8") as f:
         json.dump(out, f, indent=1, ensure_ascii=False)
         f.write("\n")
-    nr = sum(len(c["runs"]) for c in collections)
-    n = sum(len(r["prompts"]) for c in collections for r in c["runs"])
-    print(f"fetch_firebase: wrote {len(collections)} collection(s), {nr} run(s), {n} prompt(s) -> data/firebase_runs.json")
+    nr = sum(len(e["runs"]) for e in experiments)
+    n = sum(len(r["prompts"]) for e in experiments for r in e["runs"])
+    print(f"fetch_firebase: wrote {len(experiments)} experiment(s), {nr} user run(s), {n} prompt(s) -> data/firebase_runs.json")
     return 0
 
 

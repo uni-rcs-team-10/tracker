@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>RCS Tracker — Group 10 · Prompt Artifacts in LM Psychometrics</title>
-<meta name="description" content="Experiment progress tracker for RCS Group 10 — prompt artifacts in LM psychometrics on Twin-2K-500.">
+<title>RCS Tracker — Group 10 · LM Psychometrics</title>
+<meta name="description" content="Live experiment progress for RCS Group 10 on Twin-2K-500: prompts and batches done per team member.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -48,9 +48,6 @@
     <a href="#overview" data-sec="overview">Overview</a>
     <a href="#team" data-sec="team">Team</a>
     <a href="#batches" data-sec="batches">Batches</a>
-    <a href="#activity" data-sec="activity">Activity</a>
-    <a href="#failures" data-sec="failures">Failures</a>
-    <a href="#setup" data-sec="setup">Setup</a>
   </div>
 </nav>
 
@@ -62,14 +59,8 @@
     <div class="kpis" id="kpis">
       <div class="card kpi"><div class="skel" style="height:14px;width:60%"></div><div class="skel" style="height:28px;width:50%"></div><div class="skel" style="height:6px;margin-top:auto"></div></div>
       <div class="card kpi"><div class="skel" style="height:14px;width:60%"></div><div class="skel" style="height:28px;width:50%"></div><div class="skel" style="height:6px;margin-top:auto"></div></div>
+      <div class="card kpi"><div class="skel" style="height:14px;width:60%"></div><div class="skel" style="height:28px;width:40%"></div></div>
       <div class="card kpi"><div class="skel" style="height:14px;width:60%"></div><div class="skel" style="height:28px;width:30%"></div></div>
-      <div class="card kpi"><div class="skel" style="height:14px;width:60%"></div><div class="skel" style="height:28px;width:30%"></div></div>
-      <div class="card kpi"><div class="skel" style="height:14px;width:60%"></div><div class="skel" style="height:28px;width:50%"></div></div>
-    </div>
-    <div class="objs" id="objs">
-      <div class="card obj"><div class="skel" style="width:96px;height:96px;border-radius:50%"></div><div style="flex:1;display:grid;gap:8px"><div class="skel" style="height:16px;width:60%"></div><div class="skel" style="height:12px"></div><div class="skel" style="height:12px;width:70%"></div></div></div>
-      <div class="card obj"><div class="skel" style="width:96px;height:96px;border-radius:50%"></div><div style="flex:1;display:grid;gap:8px"><div class="skel" style="height:16px;width:60%"></div><div class="skel" style="height:12px"></div><div class="skel" style="height:12px;width:70%"></div></div></div>
-      <div class="card obj"><div class="skel" style="width:96px;height:96px;border-radius:50%"></div><div style="flex:1;display:grid;gap:8px"><div class="skel" style="height:16px;width:60%"></div><div class="skel" style="height:12px"></div><div class="skel" style="height:12px;width:70%"></div></div></div>
     </div>
   </section>
 
@@ -82,38 +73,21 @@
       </div>
     </div>
     <div id="teamBody">
-      <div class="grid3" style="grid-template-columns:1fr">
-        <div class="card mcard"><div class="skel" style="height:40px"></div><div class="skel" style="height:12px"></div><div class="skel" style="height:6px"></div></div>
-        <div class="card mcard"><div class="skel" style="height:40px"></div><div class="skel" style="height:12px"></div><div class="skel" style="height:6px"></div></div>
-        <div class="card mcard"><div class="skel" style="height:40px"></div><div class="skel" style="height:12px"></div><div class="skel" style="height:6px"></div></div>
+      <div class="card" style="padding:16px;display:grid;gap:12px">
+        <div class="skel" style="height:40px"></div><div class="skel" style="height:40px"></div><div class="skel" style="height:40px"></div>
       </div>
     </div>
   </section>
 
   <section id="batches" aria-labelledby="h-batches">
     <div class="sec-head">
-      <h2 id="h-batches">Batch board</h2>
+      <div class="sec-title"><h2 id="h-batches">Batch board</h2><span class="hint">One batch = one model × persona (3,750 prompts), filled in run order</span></div>
       <div class="legend" aria-hidden="true">
-        <span class="s-done"><i></i>Done</span><span class="s-running"><i></i>Running</span><span class="s-failed"><i></i>Failed</span><span class="s-stale"><i></i>Stale</span><span class="s-pending"><i style="background:color-mix(in srgb,var(--pending) 35%,var(--surface-2))"></i>Pending</span>
+        <span class="s-done"><i></i>Done</span><span class="s-running"><i></i>Running</span><span class="s-stale"><i></i>Paused</span><span class="s-failed"><i></i>Error</span><span class="s-pending"><i style="background:color-mix(in srgb,var(--pending) 35%,var(--surface-2))"></i>Not started</span>
       </div>
     </div>
     <div class="filters" id="statusFilters" role="group" aria-label="Filter batches by status" style="margin-bottom:12px"></div>
     <div class="card board" id="board"><div style="padding:16px;display:grid;gap:10px"><div class="skel" style="height:28px"></div><div class="skel" style="height:28px"></div><div class="skel" style="height:28px"></div></div></div>
-  </section>
-
-  <section id="activity" aria-labelledby="h-activity">
-    <div class="sec-head"><h2 id="h-activity">Activity</h2><span class="hint">Latest updates from batch runs</span></div>
-    <div class="card" id="activityBody"><div style="padding:16px;display:grid;gap:12px"><div class="skel" style="height:32px"></div><div class="skel" style="height:32px"></div></div></div>
-  </section>
-
-  <section id="failures" aria-labelledby="h-failures">
-    <div class="sec-head"><h2 id="h-failures">Failures &amp; resume</h2><span class="hint">Failed and stalled runs, with the chunk to resume from</span></div>
-    <div class="card" id="failBody"><div style="padding:16px"><div class="skel" style="height:80px"></div></div></div>
-  </section>
-
-  <section id="setup" aria-labelledby="h-setup">
-    <div class="sec-head"><h2 id="h-setup">Setup</h2><span class="hint">Shared tasks for the whole team</span></div>
-    <div class="card setup" id="setupBody"><div class="skel" style="height:80px"></div></div>
   </section>
 </main>
 
@@ -128,10 +102,13 @@
 <div class="tip" id="tip" role="tooltip" hidden></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <script src="js/config.js"></script>
 <script src="js/utils.js"></script>
 <script src="js/render.js"></script>
 <script src="js/drawer.js"></script>
+<script src="js/live.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

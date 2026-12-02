@@ -1,4 +1,4 @@
-/* RCS Tracker — formatting helpers and data normalisation. Plain script (no modules) so it also works on GitHub Pages without a build; files share the global scope and are loaded in order by index.html. */
+/* RCS Tracker — formatting helpers, data normalisation and the live-progress model. Plain script (no modules) so it also works on GitHub Pages without a build; files share the global scope and are loaded in order by index.html. */
 'use strict';
 
 /* ================= Helpers ================= */
@@ -10,16 +10,10 @@ function esc(v) {
 }
 function ts(v) { var t = v ? new Date(v).getTime() : NaN; return isNaN(t) ? null : t; }
 function pct(a, b) { return b > 0 ? (a / b) * 100 : 0; }
-function kfmt(n) {
-  if (n >= 10000) return Math.round(n / 1000) + 'k';
-  if (n >= 1000) return (n / 1000).toFixed(1).replace(/\.0$/, '') + 'k';
-  return String(n);
-}
 function fmtExact(v) {
   var t = ts(v); if (t == null) return '';
   return new Date(t).toLocaleString(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
-function fmtDay(t) { return new Date(t).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }); }
 function rel(v) {
   var t = ts(v); if (t == null) return '—';
   var s = Math.round((Date.now() - t) / 1000);
@@ -51,79 +45,89 @@ function stack(members, max) {
   if (members.length > max) h += '<span class="av" style="--s:26px">+' + (members.length - max) + '</span>';
   return '<span class="stack">' + h + '</span>';
 }
-function statusChip(st) {
-  return '<span class="chip s-' + st + '"><span class="dot' + (st === 'running' ? ' pulse' : '') + '"></span>' + STATUS_LABEL[st] + '</span>';
-}
 function objChip(o) { return '<span class="chip ' + objClass(o) + '">' + esc(o || '—') + '</span>'; }
 function repoUrl() { return S.data && S.data.repo ? 'https://github.com/' + S.data.repo : null; }
 function driveUrl() { return (S.data && S.data.drive_url) || null; }
-function batchDrive(b) { return b.drive_folder_url || driveUrl(); }
-function commitUrl(b) { return b.commit_sha && repoUrl() ? repoUrl() + '/commit/' + encodeURIComponent(b.commit_sha) : null; }
-function extLink(url, label, cls) {
-  if (!url) return '<span class="' + (cls ? cls + ' ' : '') + 'off" aria-disabled="true" title="Not available">' + esc(label) + ' ↗</span>';
-  return '<a class="' + (cls || '') + '" href="' + esc(url) + '" target="_blank" rel="noopener">' + esc(label) + ' ↗</a>';
-}
-function btnLink(url, label) {
-  if (!url) return '<span class="btn" aria-disabled="true" title="Not available">' + esc(label) + ' ' + ICON.ext + '</span>';
-  return '<a class="btn" href="' + esc(url) + '" target="_blank" rel="noopener">' + esc(label) + ' ' + ICON.ext + '</a>';
-}
+function commitUrl(sha, repo) { repo = repo || (S.data && S.data.repo); return sha && repo ? 'https://github.com/' + repo + '/commit/' + encodeURIComponent(sha) : null; }
+function fmtN(n) { return (+n || 0).toLocaleString(); }
 
-/* Effective status: running but silent for > CONFIG.staleMinutes (45) → stale */
-function effStatus(b) {
-  var st = STATUSES.indexOf(b.status) >= 0 ? b.status : 'pending';
-  if (st === 'running') {
-    var u = ts(b.updated_at);
-    if (u != null && Date.now() - u > CONFIG.staleMinutes * 60000) st = 'stale';
-  }
-  return st;
+function statusChip(st) {
+  return '<span class="chip s-' + st + '"><span class="dot' + (st === 'running' ? ' pulse' : '') + '"></span>' + STATUS_LABEL[st] + '</span>';
+}
+/* Member state: running (active in the last CONFIG.activeMinutes), idle, failed (last session errored),
+   finished (whole share done) or new (no run document yet). */
+var MEMBER_STATE = {
+  running: ['running', 'Running'], idle: ['pending', 'Idle'], failed: ['failed', 'Error'],
+  finished: ['done', 'Finished'], new: ['pending', 'Not started']
+};
+function memberChip(state) {
+  var s = MEMBER_STATE[state] || MEMBER_STATE.idle;
+  return '<span class="chip s-' + s[0] + '"><span class="dot' + (state === 'running' ? ' pulse' : '') + '"></span>' + s[1] + '</span>';
 }
 
 /* ================= Data ================= */
 function normalize(d) {
   d.members = Array.isArray(d.members) ? d.members : [];
-  d.batches = Array.isArray(d.batches) ? d.batches : [];
-  d.setup_tasks = Array.isArray(d.setup_tasks) ? d.setup_tasks : [];
-  S.memberById = {}; S.batchById = {};
+  S.memberById = {};
   d.members.forEach(function (m) {
     m.onboarding = m.onboarding || {};
     m.objective = normObjective(m);
     S.memberById[m.id] = m;
   });
-  d.batches.forEach(function (b) {
-    b.chunks_total = +b.chunks_total || 0;
-    b.last_completed_chunk = +b.last_completed_chunk || 0;
-    b.prompts_total = +b.prompts_total || 0;
-    b.prompts_done = +b.prompts_done || 0;
-    if (S.memberById[b.member_id]) b.objective = S.memberById[b.member_id].objective;
-    S.batchById[b.batch_id] = b;
-  });
+  d.workloadByUser = {};
+  ((d.workload && d.workload.users) || []).forEach(function (u) { d.workloadByUser[u.user] = u; });
   return d;
 }
-function view() {
-  var d = S.data, o = 'All';
-  var members = d.members.filter(function (m) { return o === 'All' || m.objective === o; });
-  var batches = d.batches.filter(function (b) { return o === 'All' || b.objective === o; });
-  batches.forEach(function (b) { b._st = effStatus(b); });
-  return { members: members, batches: batches };
+
+/* Finished prompts of one run document. committed_rows counts every finished prompt of this run_id
+   (updated with each GitHub commit); done_in_selection only the current session's selection. */
+function liveDone(doc) { return Math.max(+doc.committed_rows || 0, +doc.done_in_selection || 0); }
+function isActive(doc, now) {
+  var u = ts(doc && doc.updated_at);
+  return u != null && (now || Date.now()) - u <= CONFIG.activeMinutes * 60000;
+}
+
+/* Joins members + workload + live Firestore docs into everything the page shows. Batches are filled in run
+   order (the notebook runs a share model -> persona), so the first unfinished batch is the current one. */
+function derive() {
+  var d = S.data, now = Date.now(), all = [], members = [];
+  S.batchById = {};
+  d.members.forEach(function (m) {
+    var w = d.workloadByUser[m.run_user] || null, doc = S.live.users[m.run_user] || null;
+    var total = w ? w.prompts : (doc ? +doc.share_prompts || 0 : 0);
+    var done = doc ? Math.min(total || Infinity, liveDone(doc)) : 0;
+    var running = !!doc && isActive(doc, now) && (!doc.status || doc.status === 'running');
+    var state = !doc ? 'new' : running ? 'running' : (total && done >= total) ? 'finished' : doc.status === 'error' ? 'failed' : 'idle';
+    var rem = done, current = null;
+    var bs = (w ? w.batches : []).map(function (b) {
+      var bd = Math.min(b.prompts, rem), st;
+      rem -= bd;
+      if (bd >= b.prompts) st = 'done';
+      else if (!current) st = running ? 'running' : state === 'failed' ? 'failed' : bd > 0 ? 'stale' : 'pending';
+      else st = 'pending';
+      var x = { batch_id: b.id, member_id: m.id, model: b.model, persona: b.persona, prompts_total: b.prompts, prompts_done: bd, _st: st };
+      if (st !== 'done' && !current) current = x;
+      S.batchById[x.batch_id] = x;
+      all.push(x);
+      return x;
+    });
+    var c = countBy(bs);
+    m._p = {
+      doc: doc, total: total, done: done, left: Math.max(0, total - done), pct: pct(done, total),
+      batches: bs, c: c, state: state, running: running, current: current,
+      lastActive: doc ? doc.updated_at || null : null
+    };
+    members.push(m);
+  });
+  return { members: members, batches: all, running: members.filter(function (m) { return m._p.running; }) };
 }
 function countBy(batches) {
   var c = { done: 0, running: 0, failed: 0, stale: 0, pending: 0 };
-  batches.forEach(function (b) { c[b._st || effStatus(b)]++; });
+  batches.forEach(function (b) { c[b._st]++; });
   return c;
 }
-function memberStats(m, all) {
-  var mine = all.filter(function (b) { return b.member_id === m.id; });
-  mine.forEach(function (b) { b._st = effStatus(b); });
-  var c = countBy(mine);
-  var last = null, cur = null;
-  mine.forEach(function (b) {
-    var u = ts(b.updated_at);
-    if (u != null && (last == null || u > last.t)) last = { t: u, v: b.updated_at, b: b };
-  });
-  var active = mine.filter(function (b) { return b._st === 'running'; })[0] || mine.filter(function (b) { return b._st === 'stale'; })[0];
-  cur = active || (last && last.b) || null;
-  return {
-    batches: mine, c: c, total: mine.length, pct: pct(c.done, mine.length),
-    lastActive: last ? last.v : null, lastT: last ? last.t : 0, current: cur, currentLive: !!active
-  };
+function modelName(slot) {
+  var ms = (S.data && S.data.workload && S.data.workload.models) || [];
+  for (var i = 0; i < ms.length; i++) if (ms[i].slot === slot) return ms[i].hf_id;
+  return slot;
 }

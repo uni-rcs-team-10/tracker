@@ -4,99 +4,36 @@ Live progress dashboard for the Group 10 prompt-variant experiments on the Twin-
 
 **Dashboard:** https://uni-rcs-team-10.github.io/tracker/
 
-The experiment code lives in the private repo [`uni-rcs-team-10/rcs-group10-lm-psychometrics`](https://github.com/uni-rcs-team-10/rcs-group10-lm-psychometrics). This repo holds only the dashboard and the run reports that Kaggle notebooks send to it. Nothing here writes to the experiment repo.
+The experiment code lives in the private repo [`uni-rcs-team-10/rcs-group10-lm-psychometrics`](https://github.com/uni-rcs-team-10/rcs-group10-lm-psychometrics). This repo holds only the dashboard. Nothing here writes to the experiment repo or to Firebase.
 
 ---
 
-## For team members: report your Kaggle runs
+## What the dashboard shows
 
-You do this setup once. You only need it if you run batches on Kaggle. Viewing the dashboard needs nothing.
+- **Overview:** batches done out of all batches, prompts completed and prompts left out of the whole workload, and how many members are running right now.
+- **Team:** one row per member with their prompts done / left, batches done and status.
+- **Batch board:** every member's batches as squares, with how many they have finished.
 
-### 1. Join the org
-Accept the invite to **uni-rcs-team-10** (check your email or https://github.com/orgs/uni-rcs-team-10). Make sure you can open the experiment repo.
+A **batch** is one model × persona (3,750 prompts). There are 200 in total: each member has 22 (24 for a member with 12 personas). The notebook runs a member's share in a fixed order (model M1 for all their personas, then M2), so the dashboard fills the batches in that order from the member's finished-prompt count.
 
-### 2. Create your own GitHub token
-GitHub → profile picture → **Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token**
+A member counts as **running** when their notebook reported progress in the last 10 minutes (`CONFIG.activeMinutes` in `js/config.js`). The notebook reports after every GitHub commit (every 50 prompts). A started batch that nobody is running shows as **paused**.
 
-| Field | Value |
-|---|---|
-| Token name | `rcs-tracker-kaggle` |
-| Expiration | after the project ends |
-| Resource owner | **uni-rcs-team-10** |
-| Repository access | **All repositories** (covers every repo in the org, including future ones) |
-| Permissions → Contents | **Read and write** (leave everything else) |
+## For team members
 
-Click **Generate token** and copy it (`github_pat_…`). GitHub shows it only once. Don't share your token with anyone.
-
-### 3. Save it in Kaggle
-In your notebook (edit mode): **Add-ons → Secrets → Add secret**
-- Label: `RCS_GH_TOKEN` (exactly this)
-- Value: your token
-- Tick the checkbox so this notebook can use it. Do this for every notebook.
-- In **Session options**, turn **Internet on**. This needs a phone-verified Kaggle account.
-
-Never paste the token into a notebook cell.
-
-### 4. Use the tracker in your notebook
-```python
-!wget -q https://raw.githubusercontent.com/uni-rcs-team-10/tracker/main/tracker/rcs_tracker.py
-from rcs_tracker import BatchTracker
-
-with BatchTracker("O1B-b03", member_id="yourid", model="gemma-4b",
-                  chunks_total=40, prompts_total=10000,
-                  start_chunk=1,   # set to the "resume from" chunk after a failure
-                  kaggle_url="https://www.kaggle.com/code/<you>/<notebook>",
-                  drive_folder_url="https://drive.google.com/drive/folders/<batch folder>") as t:
-    for chunk in range(t.start_chunk, 41):
-        run_chunk(chunk)                          # your existing code
-        t.chunk_done(chunk, prompts_done=chunk * 250)
-```
-- `batch_id`, `member_id` and `model` must match the [batch plan](#batch-plan-bhuwan) and [`data/members.json`](data/members.json).
-- Pass `drive_folder_url`: your Drive badge turns ✔ from it.
-- A block that finishes marks the batch **done**. An error marks it **failed** and shows the message on the dashboard.
-- If one chunk takes longer than about 30 minutes, call `t.heartbeat()` inside it, or the run shows as **stale**.
-- Tracking never stops your experiment. If GitHub can't be reached, it prints a warning and carries on.
-
-Start, done and failed show up within 1–2 minutes. Progress updates show up within about 15 minutes.
-
-More details are in [`tracker/README.md`](tracker/README.md).
-
-### Troubleshooting
-| Message | Fix |
-|---|---|
-| `no RCS_GH_TOKEN found` | The secret isn't ticked for this notebook, or its label is wrong |
-| `403` | Token isn't set to All repositories or is missing Contents: Read and write, or an org owner still has to approve it (org Settings → Personal access tokens → Pending requests) |
-| `404` | Resource owner isn't `uni-rcs-team-10`, or you haven't joined the org yet |
-| Batch doesn't appear | `batch_id` isn't in the batch plan (ask Bhuwan) |
+There is nothing to set up. The experiment notebook already writes your progress to Firebase (`persona_runs/<RUN_ID>/users/<ASSIGNED_USER>`), and the dashboard reads it live. Two things must match:
+- `ASSIGNED_USER` in the notebook is your `run_user` in [`data/members.json`](data/members.json) (your row in `dataset/users.csv`).
+- `RUN_ID` in the notebook is `firebase.run_id` in [`data/config.json`](data/config.json) (currently `real_models_v1`).
 
 ---
-
-## Batch plan (Bhuwan)
-
-The batch plan lives in the **experiment repo**, as `batch_plan.json` at the repo root. Edit it there and push. The dashboard picks it up within 15 minutes, with no change needed in this repo.
-
-```json
-{
-  "batches": [
-    { "batch_id": "O1A-b01", "member_id": "bhuwan", "model": "gemma-4b", "chunks_total": 40, "prompts_total": 10000 }
-  ]
-}
-```
-- `member_id` must be an `id` from [`data/members.json`](data/members.json). The member's group decides the batch's group.
-- Typos don't break the dashboard. A duplicate `batch_id` or an unknown `member_id` shows up as a warning in the **Actions** log.
-- If the file can't be fetched, the dashboard keeps the last good copy, cached here as `data/batch_plan.json`.
 
 ## Onboarding (automatic)
 
-The badges on each member are filled in by CI on every build:
+The onboarding badges in each member's details are kept in `members.json`. The GitHub one is synced by CI on every build:
 
 | Badge | Becomes ✔ when |
 |---|---|
 | GitHub | The member has accepted their invite and can access the experiment repo. Shows "pending" while the org or repo invite is open. Needs their `github` handle in `members.json`. |
-| Kaggle | The member's notebook has sent its first run |
-| Drive | One of their runs reported a Drive folder (`drive_folder_url`) |
-
-Kaggle and Drive are never switched back off automatically. You can still set them to `true` by hand in `members.json`.
+| Kaggle, Drive | Set by hand in `members.json` |
 
 ---
 
@@ -104,38 +41,29 @@ Kaggle and Drive are never switched back off automatically. You can still set th
 
 | File | Edit by hand? | Purpose |
 |---|---|---|
-| `data/members.json` | yes: names, `github` handles, groups | Team members. Onboarding is filled in automatically. |
-| `batch_plan.json` (experiment repo) | yes (Bhuwan) | Planned batches |
-| `data/setup_tasks.json` | yes | Setup checklist |
-| `data/config.json` | yes | Subtitle, experiment repo, plan file path, Drive link, objectives |
-| `data/batch_plan.json` | no | Cached copy of the plan |
-| `data/runs/*.json` | no | Written by Kaggle notebooks |
-| `data/batches.json` | no | Generated by `scripts/build_data.py` |
+| `data/members.json` | yes: names, `run_user`, `github` handles, groups | Team members. `run_user` links a member to their Firestore run document. |
+| `data/config.json` | yes | Subtitle, experiment repo, Drive link, `firebase` (public web config + `run_id`) |
+| `data/workload.json` | no | Each member's share and batches, imported from the experiment repo's `dataset/` |
 
-**Admin token (one-time, by an org owner):** the build needs a repo secret called `GH_ADMIN_TOKEN` to read the plan and the invite status.
+**Workload:** `data/workload.json` is the only part of the experiment dataset kept here (users, models, and each member's batches in run order). After `dataset/` changes in the experiment repo, pull your clone and run:
+```sh
+python3 scripts/import_workload.py ../rcs-group10-lm-psychometrics
+```
+
+**Live progress (Firebase):** the page listens to `persona_runs/<run_id>/users` with the Firebase web SDK (`onSnapshot`), using the public web config in `data/config.json`. It reads only these small per-member documents, never the per-prompt ones, so it stays well inside the free Spark read quota. `firestore.rules` allows anyone to read `persona_runs/**` and nothing else (the notebooks write via the Admin SDK, which ignores rules). Deploy rule changes in the Firebase Console (Firestore, Rules) or with `firebase deploy --only firestore:rules`. To follow a new experiment run, change `firebase.run_id` in `data/config.json`.
+
+**Admin token (one-time, by an org owner):** the build needs a repo secret called `GH_ADMIN_TOKEN` to read the GitHub invite status.
 1. Create a fine-grained token with Resource owner **uni-rcs-team-10** and Repository access **All repositories**.
    - Repository permissions: **Contents: Read-only**, **Administration: Read-only** (Metadata is added automatically)
    - Organization permissions: **Members: Read-only**
 2. Save it in the tracker repo under **Settings → Secrets and variables → Actions → New repository secret**, with the name `GH_ADMIN_TOKEN`.
 
-Without this secret the dashboard still works. It uses the cached plan, and GitHub invite status stays as written in `members.json`.
+Without this secret the dashboard still works. GitHub invite status stays as written in `members.json`.
 
-**Deploy:** every push to `main` runs [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml), which fetches the plan, builds `batches.json`, fills in onboarding and publishes to GitHub Pages. A scheduled run also deploys every 15 minutes. One-time setup: **Settings → Pages → Source = GitHub Actions**.
+**Deploy:** every push to `main` runs [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml), which syncs onboarding and publishes to GitHub Pages. A scheduled run also deploys every 15 minutes. One-time setup: **Settings → Pages → Source = GitHub Actions**.
 
 **Local preview:**
 ```sh
 python3 scripts/build_data.py
 python3 -m http.server 8000   # open http://localhost:8000/
 ```
-
-## Test monitor (`/test`)
-
-`https://uni-rcs-team-10.github.io/tracker/test/` shows the prompt runs stored in Firebase: progress, accuracy, errors per model / depth / symbol set / instruction, and every prompt's probabilities.
-
-Firestore layout: `persona_runs/{experiment}/users/{user}/prompts/{prompt_id}`. Each experiment (e.g. `real_models_v1`, `smoke_test_v1`) is one option in the **Firebase collection** picker at the top of the page (the choice is remembered in the browser); each user document under it is one run card.
-
-**Real-time mode (default).** The page listens to Firestore directly (Firebase web SDK, `onSnapshot`) using the public web config in `test/firebase-config.js`. `firestore.rules` allows anyone to read `persona_runs/**` and nothing else (read-only; the notebooks write via the Admin SDK, which ignores rules). Deploy rule changes in the Firebase Console (Firestore, Rules) or with `firebase deploy --only firestore:rules`. To stay inside the free Spark read quota, the page reads only the latest 150 prompts per user; run progress comes from the user documents (`done_in_selection` / `selected_prompts`).
-
-**Snapshot fallback.** If the live connection fails, the page uses `data/firebase_runs.json`, built in CI by `scripts/fetch_firebase.py` when the repo secret `FIREBASE_SERVICE_ACCOUNT` (the service-account JSON) is set. The key is never shipped to the browser.
-
-Local preview: `pip install firebase-admin`, then `FIREBASE_SERVICE_ACCOUNT_FILE=/path/to/key.json python3 scripts/fetch_firebase.py` and serve the folder over HTTP.

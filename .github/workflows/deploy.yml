@@ -2,8 +2,7 @@
 # Requires: Settings -> Pages -> Source = "GitHub Actions".
 # Secret GH_ADMIN_TOKEN (org token, see README) fetches the batch plan from the experiment repo
 # and syncs GitHub invite status. Without it, the cached data/batch_plan.json is used.
-# Secret FIREBASE_SERVICE_ACCOUNT (the service-account JSON) feeds the /test monitor page. Without it,
-# /test shows a "No data" state. The key is only used here at build time, never shipped to the site.
+# Live prompt progress is read in the browser from Firestore (read-only rules), so no Firebase key is needed here.
 name: Build data & deploy dashboard
 
 on:
@@ -37,19 +36,12 @@ jobs:
         run: python3 scripts/build_data.py
         env:
           GH_ADMIN_TOKEN: ${{ secrets.GH_ADMIN_TOKEN }}
-      - name: Snapshot Firebase data for /test
-        run: |
-          pip install --quiet firebase-admin
-          python3 scripts/fetch_firebase.py
-        env:
-          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
       - name: Prepare site
         run: |
           mkdir -p _site
-          cp -r index.html css js test _site/
+          cp -r index.html css js _site/
           mkdir -p _site/data
-          cp data/config.json data/members.json data/batches.json data/setup_tasks.json _site/data/
-          if [ -f data/firebase_runs.json ]; then cp data/firebase_runs.json _site/data/; fi
+          cp data/config.json data/members.json data/workload.json _site/data/
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

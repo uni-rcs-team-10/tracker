@@ -1,4 +1,4 @@
-/* RCS Tracker — member drawer, heatmap tooltip, toast and clipboard. Plain script (no modules) so it also works on GitHub Pages without a build; files share the global scope and are loaded in order by index.html. */
+/* RCS Tracker — member drawer, heatmap tooltip and toast. Plain script (no modules) so it also works on GitHub Pages without a build; files share the global scope and are loaded in order by index.html. */
 'use strict';
 
 /* ================= Drawer ================= */
@@ -33,61 +33,57 @@ function closeDrawer() {
 function renderDrawer(keepScroll) {
   var d = $('drawer'), top = d.scrollTop;
   var m = S.memberById[S.drawer.memberId];
-  if (!m) { closeDrawer(); return; }
-  var st = memberStats(m, S.data.batches), ob = m.onboarding;
-  var bs = st.batches.slice().sort(function (a, b) { return a.batch_id.localeCompare(b.batch_id, undefined, { numeric: true }); });
+  if (!m || !m._p) { closeDrawer(); return; }
+  var p = m._p, doc = p.doc || {}, ob = m.onboarding;
   var focus = S.drawer.batchId ? S.batchById[S.drawer.batchId] : null;
-  var pd = 0, pt = 0, gpu = 0;
-  bs.forEach(function (b) { pd += b.prompts_done; pt += b.prompts_total; gpu += +b.gpu_minutes || 0; });
   var ghState = { accepted: 'Accepted', pending: 'Invite pending', not_sent: 'Invite not sent' }[ob.github_invite] || 'Unknown';
+  var sha = doc.last_commit_sha, cu = commitUrl(sha, doc.github_repo);
 
   var focusBlock = '';
   if (focus && focus.member_id === m.id) {
-    var fst = focus._st || effStatus(focus);
     focusBlock = '<div class="d-sec"><h4>Batch ' + esc(focus.batch_id) + '</h4><dl class="d-list">' +
-      '<dt>Status</dt><dd>' + statusChip(fst) + '</dd>' +
-      '<dt>Model</dt><dd class="mono">' + esc(focus.model) + '</dd>' +
-      '<dt>Chunks</dt><dd class="num">' + focus.last_completed_chunk + ' / ' + focus.chunks_total + '</dd>' +
-      '<dt>Prompts</dt><dd class="num">' + focus.prompts_done.toLocaleString() + ' / ' + focus.prompts_total.toLocaleString() + '</dd>' +
-      '<dt>Started</dt><dd>' + (focus.started_at ? esc(fmtExact(focus.started_at)) : '—') + '</dd>' +
-      '<dt>Updated</dt><dd>' + relEl(focus.updated_at) + '</dd>' +
-      (focus.commit_sha ? '<dt>Commit</dt><dd><a class="mono" href="' + esc(commitUrl(focus)) + '" target="_blank" rel="noopener">' + esc(String(focus.commit_sha).slice(0, 7)) + ' ↗</a></dd>' : '') +
-      (focus.error ? '<dt>Error</dt><dd class="d-err">' + esc(focus.error) + '</dd>' : '') +
-      '</dl>' +
-      (fst === 'failed' || fst === 'stale' ? '<div class="actions" style="margin-top:12px"><button type="button" class="btn" data-copy="' + esc(focus.batch_id) + '">' + ICON.copy + 'Copy resume cmd</button>' + btnLink(focus.kaggle_url, 'Kaggle') + btnLink(batchDrive(focus), 'Drive') + '</div>' : '') +
-      '</div>';
+      '<dt>Status</dt><dd>' + statusChip(focus._st) + '</dd>' +
+      '<dt>Model</dt><dd><span class="mono">' + esc(focus.model) + '</span> <span class="muted">' + esc(modelName(focus.model)) + '</span></dd>' +
+      '<dt>Persona</dt><dd class="mono">' + esc(focus.persona) + '</dd>' +
+      '<dt>Prompts</dt><dd class="num">' + fmtN(focus.prompts_done) + ' / ' + fmtN(focus.prompts_total) + '</dd>' +
+      '</dl></div>';
   }
 
   $('drawerBody').innerHTML =
     '<div class="d-head ' + objClass(m.objective) + '">' + avatar(m, 48) +
       '<div class="m-id" style="flex:1;min-width:0"><h3 id="drawerTitle">' + esc(m.name) + '</h3>' +
-      '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="mono muted">' + (m.github ? '@' + esc(m.github) : 'GitHub not set') + '</span>' + objChip(m.objective) + '</div></div>' +
+      '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="mono muted">' + esc(m.run_user || '—') + '</span>' + objChip(m.objective) + memberChip(p.state) + '</div></div>' +
       '<button type="button" class="icon-btn" data-close aria-label="Close details">' + ICON.close + '</button></div>' +
     '<div class="d-sec"><div class="d-stats">' +
-      '<div class="d-stat"><b>' + st.c.done + '/' + st.total + '</b><span>batches done</span></div>' +
-      '<div class="d-stat"><b>' + Math.round(pct(pd, pt)) + '%</b><span>prompts</span></div>' +
-      '<div class="d-stat"><b>' + (gpu >= 60 ? (gpu / 60).toFixed(1) + ' h' : gpu + ' m') + '</b><span>GPU time</span></div>' +
-    '</div></div>' +
+      '<div class="d-stat"><b>' + fmtN(p.done) + '</b><span>of ' + fmtN(p.total) + ' prompts done</span></div>' +
+      '<div class="d-stat"><b>' + fmtN(p.left) + '</b><span>prompts left</span></div>' +
+      '<div class="d-stat"><b>' + p.c.done + '/' + p.batches.length + '</b><span>batches done</span></div>' +
+    '</div><div class="bar" style="margin-top:12px;--bc:var(--done)"><i style="width:' + p.pct.toFixed(2) + '%"></i></div></div>' +
     focusBlock +
+    '<div class="d-sec"><h4>Live run</h4>' + (p.doc ? '<dl class="d-list">' +
+      '<dt>Status</dt><dd>' + memberChip(p.state) + (doc.status ? ' <span class="muted mono">' + esc(doc.status) + '</span>' : '') + '</dd>' +
+      '<dt>Last active</dt><dd>' + relEl(p.lastActive) + '</dd>' +
+      '<dt>Session started</dt><dd>' + (doc.session_started_at ? esc(fmtExact(doc.session_started_at)) : '—') + '</dd>' +
+      '<dt>Current batch</dt><dd class="mono">' + (p.current ? esc(p.current.batch_id) : '—') + '</dd>' +
+      '<dt>This session</dt><dd class="num">' + (doc.selected_prompts != null ? fmtN(doc.done_in_selection) + ' / ' + fmtN(doc.selected_prompts) + ' selected prompts' : '—') + '</dd>' +
+      '<dt>Last commit</dt><dd>' + (cu ? '<a class="mono" href="' + esc(cu) + '" target="_blank" rel="noopener">' + esc(String(sha).slice(0, 7)) + ' ↗</a> ' : '—') +
+        (doc.last_commit_at ? '<span class="muted">' + relEl(doc.last_commit_at) + '</span>' : '') + '</dd>' +
+      (doc.output_path ? '<dt>Output</dt><dd class="mono" style="white-space:normal;word-break:break-all">' + esc(doc.output_path) + '</dd>' : '') +
+      '</dl>' : '<div class="muted">No run in <span class="mono">persona_runs/' + esc(S.live.runId || '…') + '</span> yet.</div>') + '</div>' +
+    '<div class="d-sec"><h4>Batches</h4>' +
+      (p.batches.length ? '<div class="tbl-wrap"><table><thead><tr><th>Batch</th><th>Model</th><th>Status</th><th>Prompts</th></tr></thead><tbody>' +
+        p.batches.map(function (b) {
+          return '<tr' + (focus && focus.batch_id === b.batch_id ? ' class="hl"' : '') + '><td class="mono">' + esc(b.batch_id) + '</td>' +
+            '<td class="mono" title="' + esc(modelName(b.model)) + '">' + esc(b.model) + '</td><td>' + statusChip(b._st) + '</td>' +
+            '<td class="num">' + fmtN(b.prompts_done) + ' / ' + fmtN(b.prompts_total) + '</td></tr>';
+        }).join('') + '</tbody></table></div>'
+      : '<div class="muted">No batches for this member in data/workload.json.</div>') +
+    '</div>' +
     '<div class="d-sec"><h4>Onboarding</h4><dl class="d-list">' +
       '<dt>GitHub</dt><dd>' + ghBadge(ob.github_invite) + ' <span class="muted">' + ghState + '</span></dd>' +
       '<dt>Kaggle</dt><dd>' + boolBadge('Kaggle', ob.kaggle_linked) + ' <span class="muted">' + (ob.kaggle_linked ? 'Linked' : 'Not linked') + '</span></dd>' +
       '<dt>Drive</dt><dd>' + boolBadge('Drive', ob.drive_access) + ' <span class="muted">' + (ob.drive_access ? 'Has access' : 'No access yet') + '</span></dd>' +
-      '<dt>Last active</dt><dd>' + relEl(st.lastActive) + '</dd>' +
-    '</dl></div>' +
-    '<div class="d-sec"><h4>Run history</h4>' +
-      (bs.length ? '<div class="tbl-wrap"><table><thead><tr><th>Batch</th><th>Model</th><th>Status</th><th>Chunks</th><th>Prompts</th><th>Updated</th><th>Links</th></tr></thead><tbody>' +
-        bs.map(function (b) {
-          var s = b._st || effStatus(b);
-          return '<tr' + (focus && focus.batch_id === b.batch_id ? ' class="hl"' : '') + '><td class="mono">' + esc(b.batch_id) + '</td>' +
-            '<td class="mono" style="font-size:11.5px">' + esc(b.model) + '</td><td>' + statusChip(s) + '</td>' +
-            '<td class="num">' + b.last_completed_chunk + '/' + b.chunks_total + '</td>' +
-            '<td class="num">' + kfmt(b.prompts_done) + '/' + kfmt(b.prompts_total) + '</td>' +
-            '<td>' + relEl(b.updated_at) + '</td>' +
-            '<td class="links">' + extLink(b.kaggle_url, 'Kaggle') + extLink(batchDrive(b), 'Drive') + extLink(commitUrl(b), 'Commit') + '</td></tr>';
-        }).join('') + '</tbody></table></div>'
-      : '<div class="muted">No batches assigned yet.</div>') +
-    '</div>';
+    '</dl></div>';
   if (keepScroll) d.scrollTop = top;
 }
 
@@ -95,10 +91,9 @@ function renderDrawer(keepScroll) {
 function showTip(el) {
   var b = S.batchById[el.getAttribute('data-batch')];
   if (!b) return;
-  var s = b._st || effStatus(b), tip = $('tip');
-  tip.innerHTML = '<div class="mono">' + esc(b.batch_id) + ' · ' + STATUS_LABEL[s] + '</div>' +
-    '<div>' + esc(b.model) + '</div><div>Chunks ' + b.last_completed_chunk + ' / ' + b.chunks_total + '</div>' +
-    '<div>Updated ' + esc(ts(b.updated_at) ? rel(b.updated_at) : '—') + '</div>';
+  var tip = $('tip');
+  tip.innerHTML = '<div class="mono">' + esc(b.batch_id) + ' · ' + STATUS_LABEL[b._st] + '</div>' +
+    '<div>' + esc(modelName(b.model)) + '</div><div>Prompts ' + fmtN(b.prompts_done) + ' / ' + fmtN(b.prompts_total) + '</div>';
   tip.hidden = false;
   var r = el.getBoundingClientRect(), tr = tip.getBoundingClientRect();
   var x = Math.max(8, Math.min(window.innerWidth - tr.width - 8, r.left + r.width / 2 - tr.width / 2));
@@ -108,28 +103,11 @@ function showTip(el) {
 }
 function hideTip() { $('tip').hidden = true; }
 
-/* ================= Toast / clipboard ================= */
+/* ================= Toast ================= */
 var toastTimer;
 function toast(msg) {
   var t = $('toast');
   t.textContent = msg; t.classList.add('show');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(function () { t.classList.remove('show'); }, 1800);
-}
-function copyText(text) {
-  function fallback() {
-    try {
-      var ta = document.createElement('textarea');
-      ta.value = text; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
-      document.body.appendChild(ta); ta.select();
-      var ok = document.execCommand('copy');
-      document.body.removeChild(ta);
-      toast(ok ? 'Copied' : 'Copy failed');
-    } catch (e) { toast('Copy failed'); }
-  }
-  try {
-    if (navigator.clipboard && window.isSecureContext) {
-      navigator.clipboard.writeText(text).then(function () { toast('Copied'); }, fallback);
-    } else fallback();
-  } catch (e) { fallback(); }
 }

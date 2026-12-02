@@ -6,6 +6,8 @@ function tickRel() {
   document.querySelectorAll('[data-rel]').forEach(function (el) {
     el.textContent = (el.getAttribute('data-prefix') || '') + rel(el.getAttribute('data-rel'));
   });
+  // "Running now" depends on the clock: re-render once someone crosses the CONFIG.activeMinutes mark.
+  if (S.data && runSig(derive()) !== S.runSig) renderAll();
 }
 
 /* ================= Loading ================= */
@@ -24,18 +26,19 @@ function load(manual) {
   function list(j, key) { return Array.isArray(j) ? j : (j && Array.isArray(j[key]) ? j[key] : null); }
   var F = CONFIG.files, failed = [];
   function opt(url, name) { return getJSON(url).catch(function () { failed.push(name); return null; }); }
-  var p = Promise.all([opt(F.config, 'config.json'), opt(F.members, 'members.json'), opt(F.batches, 'batches.json'), opt(F.setup_tasks, 'setup_tasks.json')])
+  var p = Promise.all([opt(F.config, 'config.json'), opt(F.members, 'members.json'), opt(F.workload, 'workload.json')])
   .then(function (r) {
-    var cfg = r[0] || {}, members = list(r[1], 'members'), batches = list(r[2], 'batches');
+    var cfg = r[0] || {}, members = list(r[1], 'members');
     if (!members) throw new Error('members.json missing or invalid');
-    if (cfg.objectives) {
-      Object.keys(cfg.objectives).forEach(function (k) { OBJECTIVES[k.toUpperCase()] = cfg.objectives[k]; });
-    }
     S.loadErrors = failed;
+    // A failed optional file keeps its last good copy.
+    var prev = S.data || {};
+    if (!r[0] && S.data) cfg = prev;
     S.data = normalize({
-      generated_at: cfg.generated_at || null, subtitle: cfg.subtitle || '', repo: cfg.repo || '', drive_url: cfg.drive_url || '', dataset: cfg.dataset || '',
-      members: members, batches: batches || [], setup_tasks: list(r[3], 'setup_tasks') || []
+      subtitle: cfg.subtitle || '', repo: cfg.repo || '', drive_url: cfg.drive_url || '', dataset: cfg.dataset || '',
+      firebase: cfg.firebase || null, members: members, workload: r[2] || prev.workload || null
     });
+    startLive(S.data.firebase);
   });
   p.catch(function () {
     S.loadErrors = failed.length ? failed : ['members.json'];
@@ -91,16 +94,16 @@ function setupNav() {
   }
   if (!('IntersectionObserver' in window)) { setActive('overview'); return; }
   var visible = {};
-  var ids = ['overview', 'team', 'batches', 'activity', 'failures', 'setup'];
+  var ids = ['overview', 'team', 'batches'];
   var io = new IntersectionObserver(function (entries) {
     entries.forEach(function (en) { visible[en.target.id] = en.isIntersecting; });
     var atBottom = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4;
-    if (atBottom) { setActive('setup'); return; }
+    if (atBottom) { setActive('batches'); return; }
     for (var i = 0; i < ids.length; i++) if (visible[ids[i]]) { setActive(ids[i]); return; }
   }, { rootMargin: '-120px 0px -55% 0px', threshold: 0 });
   ids.forEach(function (id) { io.observe($(id)); });
   window.addEventListener('scroll', function () {
-    if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4) setActive('setup');
+    if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4) setActive('batches');
   }, { passive: true });
   setActive('overview');
 }
@@ -110,21 +113,15 @@ function bind() {
   $('themeBtn').setAttribute('aria-label', currentTheme() === 'dark' ? 'Switch to light mode' : 'Switch to dark mode');
   $('themeBtn').addEventListener('click', toggleTheme);
   $('refreshBtn').addEventListener('click', function () { load(true); });
-  $('search').addEventListener('input', function (e) { S.search = e.target.value; if (S.data) renderTeam(view()); });
+  $('search').addEventListener('input', function (e) { S.search = e.target.value; if (S.data) renderTeam(derive()); });
   $('overlay').addEventListener('click', closeDrawer);
 
   document.addEventListener('click', function (e) {
     var t = e.target.closest ? e.target : e.target.parentElement;
     if (!t) return;
     var el;
-    if ((el = t.closest('[data-status]'))) { S.status = el.getAttribute('data-status'); renderBoard(view()); return; }
-    if ((el = t.closest('[data-copy]'))) {
-      var b = S.batchById[el.getAttribute('data-copy')];
-      if (b) copyText(resumeCmd(b));
-      return;
-    }
+    if ((el = t.closest('[data-status]'))) { S.status = el.getAttribute('data-status'); renderBoard(derive()); return; }
     if ((el = t.closest('[data-close]'))) { closeDrawer(); return; }
-    if (t.closest('#moreBtn')) { S.activityLimit += 20; renderActivity(view()); return; }
     if ((el = t.closest('[data-batch]')) && !t.closest('#drawer')) {
       var bb = S.batchById[el.getAttribute('data-batch')];
       if (bb) openDrawer(bb.member_id, bb.batch_id);

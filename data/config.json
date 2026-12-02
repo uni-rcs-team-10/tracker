@@ -5,18 +5,11 @@
   "batch_plan_path": "batch_plan.json",
   "drive_url": "https://drive.google.com/drive/folders/1rotD-8kRflu4IQDgM4_9OzXlb-KO1VVM",
   "dataset": "Twin-2K-500 (Toubia et al., 2025)",
-  "objectives": {
-    "O1A": {
-      "name": "Prompt outliers",
-      "desc": "Variants that shift responses far from the matrix consensus"
-    },
-    "O1B": {
-      "name": "Accuracy after artifact removal",
-      "desc": "Averaged predictions scored against real respondents"
-    },
-    "O1C": {
-      "name": "Persona depth",
-      "desc": "Demographics → summaries → full response histories"
-    }
+  "firebase": {
+    "run_id": "real_models_v1",
+    "apiKey": "AIzaSyC1zIvsVLSuh7-Si6y67nmuosFG0WkBkqg",
+    "authDomain": "lm-psychometrics-storage.firebaseapp.com",
+    "projectId": "lm-psychometrics-storage",
+    "appId": "1:649693347919:web:908b0a568d71d726fe2a3a"
   }
 }

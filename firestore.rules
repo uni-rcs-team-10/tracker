@@ -1,8 +1,8 @@
 rules_version = '2';
 
-// Read-only public access to the experiment-run data so the /test page can listen in real time.
+// Read-only public access to the experiment-run data so the dashboard can show live progress.
 // Layout: persona_runs/{experiment}/users/{user}/prompts/{prompt}. Everything under persona_runs is
-// readable (the page's collection picker lists the experiments); nothing outside it is.
+// readable (the dashboard reads only the users documents); nothing outside it is.
 // Writes stay closed to clients: the Kaggle/Colab notebooks write with the Admin SDK, which bypasses rules.
 service cloud.firestore {
   match /databases/{database}/documents {

@@ -12,6 +12,8 @@ var CONFIG = {
   liveRoot: 'persona_runs',                  // Firestore: persona_runs/{run_id}/users/{run_user}
   refreshMs: 60000,                          // re-read the JSON files
   relTickMs: 30000,                          // relative times + "running now" re-check
+  liveRefreshMs: 600000,                     // re-read the Firestore run docs (1 read per member doc), not real time
+  liveMinGapMs: 60000,                       // the refresh button re-reads Firestore at most this often
   activeMinutes: 10                          // a member counts as running if their run doc changed this recently
 };
 var OBJECTIVES = { O1A: true, O1B: true, O1C: true }; // known groups (chip colors)

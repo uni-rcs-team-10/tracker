@@ -20,7 +20,7 @@ A member counts as **running** when their notebook reported progress in the last
 
 ## For team members
 
-There is nothing to set up. The experiment notebook already writes your progress to Firebase (`persona_runs/<RUN_ID>/users/<ASSIGNED_USER>`), and the dashboard reads it live. Two things must match:
+There is nothing to set up. The experiment notebook already writes your progress to Firebase (`persona_runs/<RUN_ID>/users/<ASSIGNED_USER>`), and the dashboard reads it every 10 minutes. Two things must match:
 - `ASSIGNED_USER` in the notebook is your `run_user` in [`data/members.json`](data/members.json) (your row in `dataset/users.csv`).
 - `RUN_ID` in the notebook is `firebase.run_id` in [`data/config.json`](data/config.json) (currently `real_models_v1`).
 
@@ -50,7 +50,7 @@ The onboarding badges in each member's details are kept in `members.json`. The G
 python3 scripts/import_workload.py ../rcs-group10-lm-psychometrics
 ```
 
-**Live progress (Firebase):** the page listens to `persona_runs/<run_id>/users` with the Firebase web SDK (`onSnapshot`), using the public web config in `data/config.json`. It reads only these small per-member documents, never the per-prompt ones, so it stays well inside the free Spark read quota. `firestore.rules` allows anyone to read `persona_runs/**` and nothing else (the notebooks write via the Admin SDK, which ignores rules). Deploy rule changes in the Firebase Console (Firestore, Rules) or with `firebase deploy --only firestore:rules`. To follow a new experiment run, change `firebase.run_id` in `data/config.json`.
+**Live progress (Firebase):** the page reads `persona_runs/<run_id>/users` with the Firebase web SDK, using the public web config in `data/config.json`. It is not real time: it fetches once on load, then every 10 minutes while the tab is visible, and on the refresh button (at most once a minute). Each fetch reads only the small per-member documents (one read each), never the per-prompt ones, so it stays inside the free Spark daily read quota. `firestore.rules` allows anyone to read `persona_runs/**` and nothing else (the notebooks write via the Admin SDK, which ignores rules). Deploy rule changes in the Firebase Console (Firestore, Rules) or with `firebase deploy --only firestore:rules`. To follow a new experiment run, change `firebase.run_id` in `data/config.json`.
 
 **Admin token (one-time, by an org owner):** the build needs a repo secret called `GH_ADMIN_TOKEN` to read the GitHub invite status.
 1. Create a fine-grained token with Resource owner **uni-rcs-team-10** and Repository access **All repositories**.

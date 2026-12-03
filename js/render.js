@@ -27,15 +27,16 @@ function renderLoadError() {
   $('synced').textContent = '';
   $('footer').textContent = '';
 }
-/* Top-right indicator: live connection state + time of the latest change in any run document. */
+/* Top-right indicator: Firestore fetch state + time of the latest change in any run document. */
 function renderSynced(v) {
   var el = $('synced'), st = S.live.state;
   el.removeAttribute('data-rel'); el.removeAttribute('datetime');
   if (st === 'live') {
     var last = null;
     v.members.forEach(function (m) { var t = ts(m._p.lastActive); if (t != null && (last == null || t > last.t)) last = { t: t, v: m._p.lastActive }; });
-    el.title = 'Live from Firebase: persona_runs/' + S.live.runId + (last ? ' · last change ' + fmtExact(last.v) : '');
-    el.innerHTML = '<span class="dot s-done' + (v.running.length ? ' pulse' : '') + '"></span> Live' +
+    el.title = 'From Firebase: persona_runs/' + S.live.runId + ' · fetched ' + fmtExact(new Date(S.live.changedAt).toISOString()) +
+      ' (every ' + Math.round(CONFIG.liveRefreshMs / 60000) + ' min, or with the refresh button)' + (last ? ' · last change ' + fmtExact(last.v) : '');
+    el.innerHTML = '<span class="dot s-done' + (v.running.length ? ' pulse' : '') + '"></span> Synced' +
       (last ? ' · ' + relEl(last.v, 'updated ') : '');
   } else {
     el.title = '';
@@ -155,7 +156,7 @@ function renderBoard(v) {
 
 function renderFooter() {
   var w = S.data.workload;
-  $('footer').innerHTML = (S.live.runId ? 'Live progress from Firebase <span class="mono">persona_runs/' + esc(S.live.runId) + '</span>' : 'No live progress') +
+  $('footer').innerHTML = (S.live.runId ? 'Progress from Firebase <span class="mono">persona_runs/' + esc(S.live.runId) + '</span>' : 'No live progress') +
     (w && w.generated_at ? ' · workload from <span class="mono">dataset/</span>, imported <time datetime="' + esc(w.generated_at) + '">' + esc(fmtExact(w.generated_at)) + '</time>' : '') +
     (repoUrl() ? ' · <a href="' + esc(repoUrl()) + '" target="_blank" rel="noopener">GitHub repo</a>' : '') +
     (driveUrl() ? ' · <a href="' + esc(driveUrl()) + '" target="_blank" rel="noopener">Drive</a>' : '') +

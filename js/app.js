@@ -38,7 +38,7 @@ function load(manual) {
       subtitle: cfg.subtitle || '', repo: cfg.repo || '', drive_url: cfg.drive_url || '', dataset: cfg.dataset || '',
       firebase: cfg.firebase || null, members: members, workload: r[2] || prev.workload || null
     });
-    startLive(S.data.firebase);
+    startLive(S.data.firebase, manual);
   });
   p.catch(function () {
     S.loadErrors = failed.length ? failed : ['members.json'];

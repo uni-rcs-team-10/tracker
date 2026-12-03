@@ -9,7 +9,7 @@ A static dashboard ("RCS Tracker") for a 9-person Universität Trier research te
 Hard constraints (keep them):
 - Static files only: `index.html` (markup), `css/styles.css`, `js/*.js`, `data/*.json`. No build step, no frameworks, no backend.
 - JS files are **plain classic scripts, not ES modules**, loaded in order at the end of `index.html`: Firebase compat SDK (app + firestore) → `config.js` → `utils.js` → `render.js` → `drawer.js` → `live.js` → `app.js` (startup code is at the bottom of `app.js`). They share the global scope, so a function in one file can be called from another. Keep that load order, and avoid new top-level names that could clash. `js/theme-init.js` is loaded in `<head>` to apply the saved theme before first paint.
-- The only allowed external resources are Google Fonts (Inter, JetBrains Mono) and the Firebase web SDK from gstatic.com (read-only Firestore listener). No chart libraries: bars and heatmap cells are plain styled elements.
+- The only allowed external resources are Google Fonts (Inter, JetBrains Mono) and the Firebase web SDK from gstatic.com (read-only Firestore reads, no listener). No chart libraries: bars and heatmap cells are plain styled elements.
 - No console errors. `localStorage` and clipboard access are always wrapped in try/catch.
 
 ## Running / testing
@@ -34,7 +34,7 @@ Static content is in `data/*.json`; live progress comes from Firestore. The code
 | Firestore `persona_runs/{run_id}/users/{run_user}` | doc per member | Written by the Kaggle notebook (Admin SDK) at session start/end and after every GitHub commit (every 50 prompts): `status` (`running`/`complete`/`partial`/`error`), `committed_rows` (all finished prompts of this run_id), `done_in_selection`/`selected_prompts` (current session), `share_prompts`, `updated_at`, `session_started_at`, `last_commit_sha`/`last_commit_at`, `github_repo`, `output_path` |
 
 - `load()` fetches the three JSON files in parallel (cache-busted) on load and every 60 s, skipping refreshes while the tab is hidden. `members.json` is the only required file. If it fails, every section shows a "No data" state (`renderLoadError`). If another file fails, an amber banner names it and its last good copy is kept.
-- `startLive()` (`js/live.js`) is called after every config load. It attaches one `onSnapshot` listener to `persona_runs/{run_id}/users` (re-attaches if `run_id` changes, retries on the next load after an error) and stores the docs, Timestamps converted to ISO strings, in `S.live.users`. It never reads the per-prompt `prompts` subcollection (Spark read quota). `firestore.rules` allows public reads of `persona_runs/**` only.
+- `startLive(fb, manual)` (`js/live.js`) is called after every config load. It is **not real time** (an `onSnapshot` listener used up the Spark daily read quota): it does a one-shot `get()` of `persona_runs/{run_id}/users` on page load, when `run_id` changes, when the last fetch is older than `CONFIG.liveRefreshMs` (10 min; hidden tabs never load, so never fetch), or on the refresh button if the last fetch is older than `CONFIG.liveMinGapMs` (60 s). Each fetch costs one read per member doc. Docs are stored, Timestamps converted to ISO strings, in `S.live.users`. It never reads the per-prompt `prompts` subcollection. `firestore.rules` allows public reads of `persona_runs/**` only.
 - Every count and percentage is computed client-side by `derive()` (`js/utils.js`). Nothing aggregated is read.
 
 ## Progress model (`derive()`)

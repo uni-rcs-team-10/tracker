@@ -26,7 +26,7 @@ function load(manual) {
   function list(j, key) { return Array.isArray(j) ? j : (j && Array.isArray(j[key]) ? j[key] : null); }
   var F = CONFIG.files, failed = [];
   function opt(url, name) { return getJSON(url).catch(function () { failed.push(name); return null; }); }
-  var p = Promise.all([opt(F.config, 'config.json'), opt(F.members, 'members.json'), opt(F.workload, 'workload.json')])
+  var p = Promise.all([opt(F.config, 'config.json'), opt(F.members, 'members.json'), opt(F.workload, 'workload.json'), opt(F.history, 'history.json')])
   .then(function (r) {
     var cfg = r[0] || {}, members = list(r[1], 'members');
     if (!members) throw new Error('members.json missing or invalid');
@@ -36,7 +36,7 @@ function load(manual) {
     if (!r[0] && S.data) cfg = prev;
     S.data = normalize({
       subtitle: cfg.subtitle || '', repo: cfg.repo || '', drive_url: cfg.drive_url || '', dataset: cfg.dataset || '',
-      firebase: cfg.firebase || null, members: members, workload: r[2] || prev.workload || null
+      firebase: cfg.firebase || null, members: members, workload: r[2] || prev.workload || null, history: r[3] || prev.history || null
     });
     startLive(S.data.firebase, manual);
   });
@@ -94,7 +94,7 @@ function setupNav() {
   }
   if (!('IntersectionObserver' in window)) { setActive('overview'); return; }
   var visible = {};
-  var ids = ['overview', 'team', 'batches'];
+  var ids = ['overview', 'progress', 'team', 'batches'];
   var io = new IntersectionObserver(function (entries) {
     entries.forEach(function (en) { visible[en.target.id] = en.isIntersecting; });
     var atBottom = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4;
@@ -120,6 +120,7 @@ function bind() {
     var t = e.target.closest ? e.target : e.target.parentElement;
     if (!t) return;
     var el;
+    if ((el = t.closest('[data-chart]'))) { S.chartMode = el.getAttribute('data-chart'); renderProgress(); return; }
     if ((el = t.closest('[data-status]'))) { S.status = el.getAttribute('data-status'); renderBoard(derive()); return; }
     if ((el = t.closest('[data-close]'))) { closeDrawer(); return; }
     if ((el = t.closest('[data-batch]')) && !t.closest('#drawer')) {
@@ -157,6 +158,15 @@ function bind() {
   board.addEventListener('focusout', hideTip);
   board.addEventListener('scroll', hideTip, { passive: true });
   window.addEventListener('scroll', hideTip, { passive: true });
+
+  // Progress chart: hover/focus tooltip, redraw on resize
+  var pc = $('progressBody');
+  pc.addEventListener('mouseover', function (e) { var c = e.target.closest && e.target.closest('[data-pt]'); if (c) showPointTip(c, e); });
+  pc.addEventListener('mousemove', function (e) { var c = e.target.closest && e.target.closest('[data-pt]'); if (c && !$('tip').hidden) placePointTip(c, e); });
+  pc.addEventListener('mouseout', function (e) { var c = e.target.closest && e.target.closest('[data-pt]'); if (c) hideTip(); });
+  pc.addEventListener('focusin', function (e) { if (e.target.hasAttribute && e.target.hasAttribute('data-pt')) showPointTip(e.target); });
+  pc.addEventListener('focusout', hideTip);
+  var rz; window.addEventListener('resize', function () { clearTimeout(rz); rz = setTimeout(function () { if (S.data) renderProgress(); }, 150); });
 }
 
 /* ================= Init ================= */

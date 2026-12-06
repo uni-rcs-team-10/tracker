@@ -66,12 +66,43 @@ function renderKPIs(v) {
     '<div class="card kpi"><div class="kpi-label"><span class="dot s-running' + (run.length ? ' pulse' : '') + '"></span>Running now</div>' +
       '<div class="kpi-num"><span data-to="' + run.length + '">' + run.length + '</span> <small>/ ' + v.members.length + ' members</small></div>' +
       '<div class="kpi-foot">' + (run.length ? stack(run, 9) + ' <span class="sr-only">' + esc(run.map(function (m) { return m.name; }).join(', ')) + '</span>'
-        : 'Nobody active in the last ' + CONFIG.activeMinutes + ' min') + '</div></div>';
+        : 'Nobody active in the last ' + CONFIG.activeMinutes + ' min') + '</div></div>' +
+    etaCard(run, pLeft);
 
   if (S.first && S.live.state === 'live') {
     if (!REDUCED) $('kpis').querySelectorAll('[data-to]').forEach(countUp);
     S.first = false;
   }
+}
+/* Estimated finish: prompts left / the summed current speed of the members running now. Running members
+   without a measured speed yet are counted at the measured members' average. */
+function etaCard(run, left) {
+  var speed = 0, n = 0, num, foot, numTitle = '';
+  run.forEach(function (m) { var r = speedOf(m.run_user, m._p.doc); if (r) { speed += r; n++; } });
+  if (n && n < run.length) speed += (run.length - n) * speed / n;
+  if (!left) { num = 'Done'; foot = 'All prompts finished'; }
+  else if (S.live.state !== 'live') { num = '—'; foot = 'Waiting for live progress'; }
+  else if (!run.length) { num = '—'; foot = 'Nobody running, so no current speed'; }
+  else if (!n) { num = 'Measuring…'; foot = 'Needs a second progress reading (the next one comes within ' + Math.round(CONFIG.liveRefreshMs / 60000) + ' min)'; }
+  else {
+    var ms = left / speed * 60000, at = Date.now() + ms;
+    num = fmtEta(at); numTitle = fmtExact(new Date(at).toISOString());
+    foot = 'in ~' + esc(fmtDur(ms)) + ' · ' + fmtN(Math.round(speed)) + ' prompts/min from ' + run.length + ' running' + (n < run.length ? ' (' + n + ' measured)' : '');
+  }
+  return '<div class="card kpi kpi-eta" title="Assumes the members running now keep their current speed until every prompt is done">' +
+    '<div class="kpi-label">Estimated finish</div><div class="kpi-num"' + (numTitle ? ' title="' + esc(numTitle) + '"' : '') + '>' + esc(num) + '</div>' +
+    '<div class="kpi-foot num">' + foot + '</div></div>';
+}
+function fmtDur(ms) {
+  var m = Math.max(1, Math.round(ms / 60000));
+  if (m < 60) return m + ' min';
+  var h = Math.floor(m / 60);
+  if (h < 48) return h + ' h' + (m % 60 ? ' ' + (m % 60) + ' min' : '');
+  var d = Math.floor(h / 24);
+  return d + ' d' + (h % 24 ? ' ' + (h % 24) + ' h' : '');
+}
+function fmtEta(t) {
+  return new Date(t).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 }
 function countUp(el) {
   var to = parseFloat(el.getAttribute('data-to')) || 0;
@@ -168,9 +199,149 @@ function renderAll() {
   var v = derive();
   S.runSig = runSig(v);
   renderBanner(); renderSynced(v); renderMeta();
-  renderKPIs(v); renderTeam(v); renderBoard(v); renderFooter();
+  renderKPIs(v); renderProgress(); renderTeam(v); renderBoard(v); renderFooter();
   $('overviewHint').textContent = S.live.state === 'live' ? 'A member counts as running if their notebook reported progress in the last ' + CONFIG.activeMinutes + ' min' : '';
+  $('teamHint').textContent = S.live.state === 'live' ? 'Live' : '';
   if (S.drawer) renderDrawer(true);
 }
 /* Re-render only when the time-dependent states change (someone crosses the 10-minute mark). */
 function runSig(v) { return v.members.map(function (m) { return m.id + ':' + m._p.state; }).join('|'); }
+
+/* ================= Progress over time ================= */
+/* Plain SVG chart of data/history.json (cumulative prompts per hour, built from the experiment repo's git log by
+   scripts/import_history.py). 'total' = cumulative line, 'hour' = prompts finished in each hour. Sized to the card's
+   width on every render (and on resize), so text stays at its real size. */
+function niceMax(v) {
+  if (v <= 0) return 1;
+  var p = Math.pow(10, Math.floor(Math.log(v) / Math.LN10)), n = v / p;
+  return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : 10) * p;
+}
+function fmtK(n) { return n >= 1e6 ? +(n / 1e6).toFixed(2) + 'M' : n >= 1e3 ? +(n / 1e3).toFixed(1) + 'k' : String(n); }
+/* Series for the chart: [{t, y, from, total}]. 'hour' mode skips a trailing partial hour (the last commit rarely falls on the hour). */
+function progressSeries(h, mode) {
+  var pts = h.points, out = [], prev = 0, prevT = null;
+  pts.forEach(function (p, i) {
+    var t = Date.parse(p.t), partial = i === pts.length - 1 && t % 3600000 !== 0;
+    if (mode === 'user') out.push({ t: t, y: Math.max.apply(null, [0].concat(Object.keys(p.users || {}).map(function (u) { return p.users[u]; }))), total: p.total, users: p.users || {}, delta: p.total - prev, from: prevT });
+    else if (mode === 'total') out.push({ t: t, y: p.total, total: p.total, delta: p.total - prev, from: prevT });
+    else if (!partial) out.push({ t: t, y: p.total - prev, total: p.total, delta: p.total - prev, from: t - 3600000 });
+    prev = p.total; prevT = t;
+  });
+  return out;
+}
+/* Smooth line through [[x, y], ...] (monotone cubic, Fritsch-Carlson): no overshoot, so flat stretches stay flat
+   and a cumulative line never dips. */
+function smoothPath(p) {
+  var n = p.length, i, d = [], m = [];
+  function f(v) { return v.toFixed(1); }
+  var out = 'M' + f(p[0][0]) + ' ' + f(p[0][1]);
+  if (n < 3) { for (i = 1; i < n; i++) out += 'L' + f(p[i][0]) + ' ' + f(p[i][1]); return out; }
+  for (i = 0; i < n - 1; i++) d[i] = (p[i + 1][1] - p[i][1]) / Math.max(1e-9, p[i + 1][0] - p[i][0]);
+  m[0] = d[0]; m[n - 1] = d[n - 2];
+  for (i = 1; i < n - 1; i++) m[i] = d[i - 1] * d[i] <= 0 ? 0 : (d[i - 1] + d[i]) / 2;
+  for (i = 0; i < n - 1; i++) {
+    if (d[i] === 0) { m[i] = 0; m[i + 1] = 0; continue; }
+    var a = m[i] / d[i], b = m[i + 1] / d[i], q = a * a + b * b;
+    if (q > 9) { var t = 3 / Math.sqrt(q); m[i] = t * a * d[i]; m[i + 1] = t * b * d[i]; }
+  }
+  for (i = 0; i < n - 1; i++) {
+    var h = (p[i + 1][0] - p[i][0]) / 3;
+    out += 'C' + f(p[i][0] + h) + ' ' + f(p[i][1] + m[i] * h) + ' ' + f(p[i + 1][0] - h) + ' ' + f(p[i + 1][1] - m[i + 1] * h) + ' ' + f(p[i + 1][0]) + ' ' + f(p[i + 1][1]);
+  }
+  return out;
+}
+function renderProgress() {
+  var body = $('progressBody'), modes = $('chartModes'), hint = $('progressHint');
+  var h = S.data && S.data.history;
+  if (!h || !h.points || h.points.length < 2) {
+    modes.innerHTML = ''; hint.textContent = '';
+    body.innerHTML = '<div class="empty"><strong>No history yet</strong>Run <span class="mono">python3 scripts/import_history.py</span> and push <span class="mono">data/history.json</span>.</div>';
+    return;
+  }
+  var mode = S.chartMode === 'hour' || S.chartMode === 'total' ? S.chartMode : 'user';
+  modes.innerHTML = [['user', 'Per member'], ['total', 'Total prompts'], ['hour', 'Per hour']].map(function (m) {
+    return '<button type="button" class="fchip" data-chart="' + m[0] + '" aria-pressed="' + (mode === m[0]) + '">' + m[1] + '</button>';
+  }).join('');
+  hint.textContent = 'Not live · last updated ' + fmtExact(h.generated_at);
+
+  var s = progressSeries(h, mode);
+  S.progressPts = s;
+  var W = Math.max(280, body.clientWidth || 600), H = W < 520 ? 300 : 440;
+  var labels = mode === 'user' && W >= 480;
+  var m = { l: 46, r: labels ? 132 : 14, t: 14, b: 28 }, iw = W - m.l - m.r, ih = H - m.t - m.b;
+  var t0 = Date.parse(h.points[0].t) - (mode === 'hour' ? 3600000 : 0), t1 = s[s.length - 1].t;
+  var us = [];
+  if (mode === 'user') {
+    us = (h.users || []).map(function (u) {
+      var mem = (S.data.members || []).filter(function (x) { return x.run_user === u; })[0];
+      return { u: u, name: mem ? mem.name : u, last: (h.points[h.points.length - 1].users || {})[u] || 0 };
+    }).sort(function (a, b) { return b.last - a.last || (a.name < b.name ? -1 : 1); });
+    us.forEach(function (x, i) { x.c = 'var(--s' + (i % 9) + ')'; });
+  }
+  S.progressUsers = us;
+  var ymax = niceMax(Math.max.apply(null, s.map(function (p) { return p.y; })) * 1.05);
+  function X(t) { return m.l + (t - t0) / Math.max(1, t1 - t0) * iw; }
+  function Y(v) { return m.t + ih - v / ymax * ih; }
+  var g = '';
+  // y grid + labels
+  for (var i = 0; i <= 4; i++) {
+    var v = ymax * i / 4, y = Y(v);
+    g += '<line class="ch-grid" x1="' + m.l + '" x2="' + (W - m.r) + '" y1="' + y + '" y2="' + y + '"/><text class="ch-tx" x="' + (m.l - 8) + '" y="' + (y + 4) + '" text-anchor="end">' + fmtK(v) + '</text>';
+  }
+  // x ticks: local-time multiples of a step that leaves ~80px per label
+  var steps = [1, 2, 3, 6, 12, 24, 48, 96].map(function (x) { return x * 3600000; }), step = steps[steps.length - 1];
+  for (var k = 0; k < steps.length; k++) if ((t1 - t0) / steps[k] <= iw / 80) { step = steps[k]; break; }
+  var d = new Date(t0); d.setMinutes(0, 0, 0);
+  if (step >= 86400000) d.setHours(0); else d.setHours(Math.floor(d.getHours() / (step / 3600000)) * (step / 3600000));
+  var lastTx = -1e9;
+  while (d.getTime() <= t1) {
+    var tt = d.getTime();
+    var edge = X(tt) > W - 34;
+    if (tt >= t0 && !(edge && X(tt) - lastTx < 90)) {
+      lastTx = X(tt);
+      var lab = d.getHours() === 0 || step >= 86400000
+        ? d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
+        : d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+      g += '<line class="ch-tick" x1="' + X(tt) + '" x2="' + X(tt) + '" y1="' + (m.t + ih) + '" y2="' + (m.t + ih + 4) + '"/><text class="ch-tx" x="' + X(tt) + '" y="' + (H - 8) + '" text-anchor="' + (edge ? 'end' : 'middle') + '">' + esc(lab) + '</text>';
+    }
+    if (step >= 86400000) d.setDate(d.getDate() + step / 86400000); else d.setTime(tt + step);
+  }
+  // marks
+  var marks = '', hits = '';
+  if (mode === 'total') {
+    var path = smoothPath(s.map(function (p) { return [X(p.t), Y(p.y)]; }));
+    marks = '<path class="ch-area" d="' + path + 'L' + X(t1).toFixed(1) + ' ' + (m.t + ih) + 'L' + X(s[0].t).toFixed(1) + ' ' + (m.t + ih) + 'Z"/><path class="ch-line" d="' + path + '"/>';
+  }
+  if (mode === 'user') {
+    marks = us.map(function (x) {
+      return '<path class="ch-line ch-ul" style="stroke:' + x.c + '" d="' + smoothPath(s.map(function (p) { return [X(p.t), Y(p.users[x.u] || 0)]; })) + '"/>';
+    }).join('');
+    if (labels) {
+      var ly = us.map(function (x) { return { x: x, y: Y(x.last) }; });  // already ordered top to bottom
+      for (var j = 1; j < ly.length; j++) if (ly[j].y - ly[j - 1].y < 12) ly[j].y = ly[j - 1].y + 12;
+      marks += ly.map(function (l) {
+        var nm = l.x.name.length > 18 ? l.x.name.slice(0, 17) + '…' : l.x.name;
+        return '<text class="ch-ln" x="' + (W - m.r + 8) + '" y="' + (l.y + 4).toFixed(1) + '" style="fill:' + l.x.c + '">' + esc(nm) + '</text>';
+      }).join('');
+    }
+  }
+  var bw = Math.max(2, Math.min(24, iw / s.length - 2));
+  s.forEach(function (p, i) {
+    var cx = X(p.t), cy = Y(p.y);
+    if (mode === 'hour') marks += '<rect class="ch-bar" x="' + (cx - bw / 2).toFixed(1) + '" y="' + cy.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + Math.max(0, m.t + ih - cy).toFixed(1) + '" rx="2"/>';
+    var colW = Math.max(6, iw / s.length);
+    hits += '<rect class="ch-hit" data-pt="' + i + '" tabindex="0" x="' + (cx - colW / 2).toFixed(1) + '" y="' + m.t + '" width="' + colW.toFixed(1) + '" height="' + ih + '" aria-label="' + esc(pointLabel(p, mode)) + '"/>' +
+      (mode === 'user' ? '' : '<circle class="ch-dot' + (mode === 'total' && i === s.length - 1 ? ' on' : '') + '" cx="' + cx.toFixed(1) + '" cy="' + cy.toFixed(1) + '" r="4"/>');
+  });
+  body.innerHTML = '<svg class="chart" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' +
+    (mode === 'hour' ? 'Prompts finished per hour' : mode === 'user' ? 'Cumulative prompts finished over time, one line per member' : 'Cumulative prompts finished over time') + '">' + g + marks + hits + '</svg>' +
+    (mode === 'user' ? '<div class="ch-legend">' + us.map(function (x) {
+      return '<span><i style="background:' + x.c + '"></i>' + esc(x.name) + ' <b class="num">' + fmtN(x.last) + '</b></span>';
+    }).join('') + '</div>' : '');
+}
+function pointLabel(p, mode) {
+  var at = new Date(p.t).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  if (mode === 'user') return at + ': ' + (S.progressUsers || []).map(function (x) { return x.name + ' ' + fmtN(p.users[x.u] || 0); }).join(', ');
+  if (mode === 'hour') return at + ': ' + fmtN(p.y) + ' prompts in the hour before, ' + fmtN(p.total) + ' in total';
+  return at + ': ' + fmtN(p.total) + ' prompts in total, ' + (p.delta >= 0 ? '+' : '') + fmtN(p.delta) + ' since the previous point';
+}

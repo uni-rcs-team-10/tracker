@@ -41,7 +41,7 @@ jobs:
           mkdir -p _site
           cp -r index.html css js _site/
           mkdir -p _site/data
-          cp data/config.json data/members.json data/workload.json _site/data/
+          cp data/config.json data/members.json data/workload.json data/history.json _site/data/
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

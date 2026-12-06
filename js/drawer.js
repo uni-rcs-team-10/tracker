@@ -101,6 +101,35 @@ function showTip(el) {
   if (y < 116) y = r.bottom + 8;
   tip.style.left = x + 'px'; tip.style.top = y + 'px';
 }
+/* Progress chart tooltip: one point of S.progressPts. */
+function showPointTip(el, ev) {
+  var p = (S.progressPts || [])[+el.getAttribute('data-pt')];
+  if (!p) return;
+  var hour = S.chartMode === 'hour', tip = $('tip');
+  var f = { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' };
+  var when = hour ? new Date(p.from).toLocaleString(undefined, f) + ' – ' + new Date(p.t).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
+    : new Date(p.t).toLocaleString(undefined, f);
+  if (S.chartMode === 'user') {
+    tip.innerHTML = '<div class="mono">' + esc(when) + '</div>' + (S.progressUsers || []).map(function (x, i) { return { x: x, i: i, v: p.users[x.u] || 0 }; })
+      .sort(function (a, b) { return b.v - a.v || a.i - b.i; })   // leader at this moment first (ties keep the final order)
+      .map(function (r, rank) { var x = r.x;
+      return '<div class="tip-row"><b class="tip-rank num">' + (rank + 1) + '</b><i style="background:' + x.c + '"></i><span>' + esc(x.name) + '</span><b class="num">' + fmtN(p.users[x.u] || 0) + '</b></div>';
+    }).join('') + '<div class="tip-row tip-sum"><span>Total</span><b class="num">' + fmtN(p.total) + '</b></div>';
+  } else tip.innerHTML = '<div class="mono">' + esc(when) + '</div>' +
+    (hour ? '<div>' + fmtN(p.y) + ' prompts in this hour</div><div>' + fmtN(p.total) + ' in total</div>'
+      : '<div>' + fmtN(p.total) + ' prompts in total</div><div>+' + fmtN(p.delta) + (p.from ? ' since ' + esc(new Date(p.from).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })) : '') + '</div>');
+  tip.hidden = false;
+  placePointTip(el, ev);
+}
+/* To the right of the pointer (flips to the left near the screen edge); for keyboard focus, beside the column. */
+function placePointTip(el, ev) {
+  var tip = $('tip'), tr = tip.getBoundingClientRect(), r = el.getBoundingClientRect();
+  var px = ev && ev.clientX != null ? ev.clientX : r.right, py = ev && ev.clientY != null ? ev.clientY : r.top + 40, gap = 16;
+  var x = px + gap;
+  if (x + tr.width > window.innerWidth - 8) x = Math.max(8, px - gap - tr.width);
+  var y = Math.max(8, Math.min(window.innerHeight - tr.height - 8, py - tr.height / 2));
+  tip.style.left = x + 'px'; tip.style.top = y + 'px';
+}
 function hideTip() { $('tip').hidden = true; }
 
 /* ================= Toast ================= */

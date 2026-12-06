@@ -46,6 +46,7 @@
 <nav class="secnav" aria-label="Sections">
   <div class="wrap" id="secnav">
     <a href="#overview" data-sec="overview">Overview</a>
+    <a href="#progress" data-sec="progress">Race track</a>
     <a href="#team" data-sec="team">Team</a>
     <a href="#batches" data-sec="batches">Batches</a>
   </div>
@@ -61,12 +62,21 @@
       <div class="card kpi"><div class="skel" style="height:14px;width:60%"></div><div class="skel" style="height:28px;width:50%"></div><div class="skel" style="height:6px;margin-top:auto"></div></div>
       <div class="card kpi"><div class="skel" style="height:14px;width:60%"></div><div class="skel" style="height:28px;width:40%"></div></div>
       <div class="card kpi"><div class="skel" style="height:14px;width:60%"></div><div class="skel" style="height:28px;width:30%"></div></div>
+      <div class="card kpi kpi-eta"><div class="skel" style="height:14px;width:60%"></div><div class="skel" style="height:28px;width:45%"></div></div>
     </div>
+  </section>
+
+  <section id="progress" aria-labelledby="h-progress">
+    <div class="sec-head">
+      <div class="sec-title"><h2 id="h-progress">Race track</h2><span class="hint" id="progressHint"></span></div>
+      <div class="filters" id="chartModes" role="group" aria-label="Chart type"></div>
+    </div>
+    <div class="card chart-card" id="progressBody"><div class="skel" style="height:260px;margin:16px"></div></div>
   </section>
 
   <section id="team" aria-labelledby="h-team">
     <div class="sec-head">
-      <h2 id="h-team">Team</h2>
+      <div class="sec-title"><h2 id="h-team">Team</h2><span class="hint" id="teamHint"></span></div>
       <div class="toolbar">
         <label class="sr-only" for="search">Search member</label>
         <input type="search" id="search" placeholder="Search member…" autocomplete="off">
@@ -89,6 +99,8 @@
     <div class="filters" id="statusFilters" role="group" aria-label="Filter batches by status" style="margin-bottom:12px"></div>
     <div class="card board" id="board"><div style="padding:16px;display:grid;gap:10px"><div class="skel" style="height:28px"></div><div class="skel" style="height:28px"></div><div class="skel" style="height:28px"></div></div></div>
   </section>
+
+
 </main>
 
 <footer>

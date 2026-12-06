@@ -44,6 +44,7 @@ function startLive(fb, manual) {
       if (S.live.runId !== runId) return;
       var users = {};
       snap.forEach(function (d) { users[d.id] = liveClean(d.data()); });
+      speedRecord(runId, users);
       S.live.users = users; S.live.state = 'live'; S.live.error = ''; S.live.changedAt = Date.now();
     }, function (err) {
       if (S.live.runId !== runId) return;
@@ -53,4 +54,38 @@ function startLive(fb, manual) {
       liveRender();
     });
   } catch (e) { LIVE.busy = false; S.live.state = 'error'; S.live.error = 'fetch failed'; }
+}
+
+/* Current speed for the finish estimate. A run doc only holds totals (a resumed session starts with its earlier
+   prompts already counted), so speed is measured from how a member's done count grows between fetches: each
+   fetch stores an (updated_at, done) reading per member in localStorage['rcs-speed'], readings older than
+   CONFIG.speedKeepMin are dropped, and a new session_started_at starts the member's readings over. */
+var SPEED = { key: 'rcs-speed', data: null };
+function speedLoad(runId) {
+  if (SPEED.data && SPEED.data.runId === runId) return SPEED.data;
+  var d = null;
+  try { d = JSON.parse(localStorage.getItem(SPEED.key) || 'null'); } catch (e) { d = null; }
+  if (!d || d.runId !== runId || !d.users || typeof d.users !== 'object') d = { runId: runId, users: {} };
+  return (SPEED.data = d);
+}
+function speedRecord(runId, users) {
+  var d = speedLoad(runId), cut = Date.now() - CONFIG.speedKeepMin * 60000;
+  Object.keys(users).forEach(function (u) {
+    var doc = users[u], t = ts(doc.updated_at), sess = String(doc.session_started_at || '');
+    if (t == null) return;
+    var s = d.users[u];
+    if (!s || s.session !== sess || !Array.isArray(s.pts)) s = d.users[u] = { session: sess, pts: [] };
+    var last = s.pts[s.pts.length - 1];
+    if (!last || t > last[0]) s.pts.push([t, liveDone(doc)]);
+    s.pts = s.pts.filter(function (p) { return p[0] >= cut; }).slice(-60);
+  });
+  try { localStorage.setItem(SPEED.key, JSON.stringify(d)); } catch (e) { /* storage blocked or full */ }
+}
+/* Prompts per minute of one member's current session, or null until two readings far enough apart exist. */
+function speedOf(runUser, doc) {
+  var s = SPEED.data && SPEED.data.users[runUser];
+  if (!s || !doc || s.session !== String(doc.session_started_at || '') || s.pts.length < 2) return null;
+  var a = s.pts[0], b = s.pts[s.pts.length - 1], mins = (b[0] - a[0]) / 60000;
+  if (mins < CONFIG.speedMinSpanMin || b[1] <= a[1]) return null;
+  return (b[1] - a[1]) / mins;
 }

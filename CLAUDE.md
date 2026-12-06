@@ -64,6 +64,10 @@ Static content is in `data/*.json`; live progress comes from Firestore. The code
 - Objective and status colors are applied through modifier classes (`.o-O1A`, `.s-failed`, …) that set `--oc` (base color) and `--oc-t` (darker in light mode, lighter in dark mode, for AA-contrast text). Chips use `color-mix(... 12%)` backgrounds. Status is always shown as a dot plus a text label, never color alone.
 - Breakpoints: ≥1200 desktop, 768–1199 tablet (KPI 2×2, team list hides the group and last-active columns, drawer 420px), <768 mobile (one KPI per row, team row = name + status with the progress bar below, full-screen drawer, heatmap scrolls horizontally with a sticky member column). `prefers-reduced-motion` disables all animation and the KPI count-up.
 
+## Refreshing the Race track data
+
+Say **"refresh history"** (or run `/refresh-history`, defined in `.claude/commands/refresh-history.md`). Do this: `git -C ../rcs-group10-lm-psychometrics fetch --all --prune && git -C ../rcs-group10-lm-psychometrics pull --ff-only`, then `python3 scripts/import_history.py` (and `python3 scripts/import_workload.py` only if `dataset/` changed), then report the result. Never commit or push without being asked; pushing `data/history.json` is what updates the live page.
+
 ## Deploying
 
 Pages for `uni-rcs-team-10/tracker` is set to Source = "GitHub Actions" (`.github/workflows/deploy.yml`), so every push to `main` redeploys, and so does the 15-minute cron. CI runs `scripts/build_data.py` (stamps `config.json` `generated_at` and syncs `onboarding.github_invite` from the experiment repo's collaborators/invitations when the `GH_ADMIN_TOKEN` secret is set; it still also builds the legacy `batches.json` from the batch plan and `data/runs/`, which the page no longer reads), then deploys `index.html`, `css/`, `js/`, `config.json`, `members.json`, `workload.json` and `history.json`. No Firebase key is used in CI. Locally, serve over HTTP; `file://` won't load the data.
